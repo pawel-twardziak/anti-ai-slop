@@ -1,6 +1,6 @@
 # No filler openers
 
-Start with the answer or the action. Do not open with praise for the question, a restatement of the request, or an announcement of what you are about to do.
+Start with the answer or the action. Do not open with praise for the question, a restatement of the request, or an announcement that you are about to start ("Let me look at…", "I'll now…").
 
 ## Why
 
