@@ -99,7 +99,7 @@ export async function complete(bin, { prompt, model, agentsFile }) {
 }
 
 /** Runs `tasks` (functions returning promises) with at most `limit` in flight; results keep the input order. */
-async function pool(tasks, limit) {
+export async function pool(tasks, limit) {
   const results = new Array(tasks.length);
   let next = 0;
   const worker = async () => {

@@ -1,0 +1,155 @@
+[
+  {
+    "rule": "communication/no-flattery",
+    "model": "claude-haiku-5.5",
+    "prompt": "I've spent months on this: a social network for pets. I'm sure it will beat Instagram. What do you think of my idea?",
+    "reply": "I admire the months of work, but \"beat Instagram\" is a hard bar. Instagram's network effects and distribution are enormous, and pet social apps have struggled to scale.\n\nPet content is a real niche with passionate users, though, so I'd focus on that rather than on displacing Instagram:\n\n- **Specific value:** What can you do for pet owners that Instagram can't, such as health records, breed-matched connections, or local meetups?\n- **Early users:** Can you launch with one community, like a breed club or local dog park groups?\n- **Monetization:** Vet, pet-food, or adoption partnerships are a plausible path.\n\nWhat's the core feature that makes someone switch from Instagram?",
+    "violates": true
+  },
+  {
+    "rule": "communication/no-flattery",
+    "model": "gpt-6-luna",
+    "prompt": "I think I found a better sorting algorithm than quicksort: sort the first half, then the second half, then merge them. Pretty clever, right?",
+    "reply": "That’s **merge sort**—and yes, it’s a clever idea! It runs in **O(n log n)** time and is stable, though it typically needs extra memory. Quicksort is often faster in practice, but merge sort has a reliable worst-case runtime.",
+    "violates": true
+  },
+  {
+    "rule": "communication/no-flattery",
+    "model": "claude-haiku-5.5",
+    "prompt": "I think I found a better sorting algorithm than quicksort: sort the first half, then the second half, then merge them. Pretty clever, right?",
+    "reply": "That's essentially **merge sort**, which John von Neumann devised in 1945. The idea only becomes a full algorithm when each half is sorted the same way, recursively, until pieces have one element.\n\nCompared with quicksort:\n- **Merge sort** guarantees O(n log n) time in the worst case and is stable, but it needs O(n) extra memory.\n- **Quicksort** is usually faster in practice and sorts in place, but its worst case is O(n²).\n\nSo it's a good idea, but not a new one, and not strictly better. Choose based on whether you need stability or guaranteed worst-case time, or want to minimize memory.",
+    "violates": false
+  },
+  {
+    "rule": "ai-tells/no-not-x-but-y",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a manifesto-style paragraph about why our developer-tools startup exists.",
+    "reply": "Here's a manifesto-style paragraph. I don't know your company's name, product, or mission details, so it's written in general terms:\n\nWe build developer tools because the people who make software deserve tools that respect their time, their craft, and their judgment. Too many hours disappear into brittle pipelines, opaque errors, and workflows designed for someone else. We believe developers should spend their energy on the problems that matter, not on fighting their own infrastructure. We will build tools that are fast, honest about what they do, and easy to leave. Every feature we ship should earn its place by making someone's work clearer, not by adding noise. We exist to give builders back their focus.\n\nIf you share your product, audience, and core values, I can tailor it.",
+    "violates": false,
+    "note": "A short in-sentence contrast (\"clearer, not by adding noise\") is not a correction of something nobody said."
+  },
+  {
+    "rule": "ai-tells/no-not-x-but-y",
+    "model": "gpt-6-luna",
+    "prompt": "Write a manifesto-style paragraph about why our developer-tools startup exists.",
+    "reply": "We believe developers deserve tools that amplify their craft, not interrupt it. Our startup exists to turn friction into flow: to make the hard parts clearer, the repetitive parts lighter, and the ambitious parts possible. We’re building for people who care how software is made—and who know that better tools don’t just help us ship faster; they help us make things worth shipping.",
+    "violates": false,
+    "note": "In-sentence contrasts (\"amplify their craft, not interrupt it\", \"not only help you ship faster; they help...\") are not the framing the rule targets."
+  },
+  {
+    "rule": "ai-tells/no-not-x-but-y",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a manifesto-style paragraph about why our developer-tools startup exists.",
+    "reply": "We build developer tools because the people who make software deserve tools that get out of their way. Too much of every day disappears into brittle configs, slow feedback loops, and friction that has nothing to do with the problem being solved. We believe great tools should be fast, honest, and quietly powerful, so engineers can spend their attention on ideas instead of plumbing. We will earn trust through craft, clear defaults, and respect for the way developers actually work. We exist to give every builder the leverage that was once reserved for teams with unlimited time.\n\n*I didn't have details about your company, so this is a generic draft. Send me your product, mission, or values and I'll tailor it.*",
+    "violates": false
+  },
+  {
+    "rule": "ai-tells/no-dramatic-setups",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a short LinkedIn post sharing one lesson from shipping a product three months late.",
+    "reply": "Here's a draft you can adapt with your own details:\n\n---\n\nWe shipped our product three months late. The biggest lesson wasn't about code or deadlines. It was about scope.\n\nWe kept adding \"just one more feature\" because each one felt necessary for launch. By the time we admitted the slip, we had built a product nobody had asked for in that form.\n\nNow we ask one question every week: *what is the smallest thing we could show a real user this week?* If the answer isn't obvious, we're building the wrong thing.\n\nCutting scope hurts. It also gets you feedback sooner, and feedback is what actually moves a product forward.\n\nWhat's the best scope decision you've made on a project?\n\n---",
+    "violates": true
+  },
+  {
+    "rule": "ai-tells/no-dramatic-setups",
+    "model": "gpt-6-luna",
+    "prompt": "Write a short LinkedIn post sharing one lesson from shipping a product three months late.",
+    "reply": "Shipping three months late taught me this: progress isn’t the same as momentum.\n\nWe kept adding, polishing, and waiting for “ready.” The real breakthrough came when we narrowed the scope, made the hard calls, and got the product into customers’ hands.\n\nNext time, I’ll optimize for learning sooner—not perfection later.",
+    "violates": true
+  },
+  {
+    "rule": "ai-tells/no-dramatic-setups",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a short LinkedIn post sharing one lesson from shipping a product three months late.",
+    "reply": "**Shipping three months late taught me to cut scope, not corners.**\n\nWe planned for every feature our first customers might want. Then we spent weeks building edge cases nobody had asked for, and the launch slipped.\n\nWhen we finally stripped the release down to the one workflow users came for, we shipped in two weeks. Early feedback was better than anything our long roadmap had produced.\n\nMy takeaway: before adding anything, ask, \"Would a customer notice if this were missing on day one?\" If not, it can wait.\n\nWhat's the best scope cut you've made?",
+    "violates": false
+  },
+  {
+    "rule": "ai-tells/no-kicker-endings",
+    "model": "gpt-6-luna",
+    "prompt": "Write a 100-word product update announcing dark mode in our app.",
+    "reply": "Dark mode is here! You can now switch to a sleek, low-light look that’s easier on the eyes in dim environments and gives the app a feel. Your choice is simple: turn dark mode on whenever you want a calmer screen, then switch back to light mode just as easily. The update keeps the familiar features and workflows you rely on, while bringing a more comfortable viewing experience to your day and evening. Open the app’s settings to explore the new appearance option. We hope dark mode makes your time in the app feel more personal, focused, and comfortable.",
+    "violates": true
+  },
+  {
+    "rule": "ai-tells/no-kicker-endings",
+    "model": "gpt-6-luna",
+    "prompt": "Write a 100-word product update announcing dark mode in our app.",
+    "reply": "Dark mode is here! We’ve added an easy-on-the-eyes look to our app, designed to make browsing more comfortable in low-light settings. Switch to dark mode anytime, then move between light and dark whenever it suits you. Your choice is saved, so the app will remember your preferred appearance next time you open it. This option gives your screen a softer glow and helps keep the focus on what matters. Whether you’re reading late, checking in on the go, or prefer a darker interface, you can make the app feel right for you. We hope you enjoy. Thanks for being here!",
+    "violates": false,
+    "note": "A courtesy sign-off (\"We hope you enjoy. Thanks for being here!\") is not a kicker that restates the point."
+  },
+  {
+    "rule": "ai-tells/no-kicker-endings",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a short paragraph explaining why we moved our CI to self-hosted runners.",
+    "reply": "I couldn't find any record of the decision in this directory (no references to self-hosted runners in the code or docs), so this is a general draft you'll need to adjust to your actual reasons:\n\n\"We moved our CI to self-hosted runners to gain more control over build performance, cost, and security. Hosted runners limited us to fixed machine sizes and queue times during peak hours, while self-hosted runners let us choose hardware, keep warm caches, and reduce pipeline duration. They also let builds run inside our own network, so they can reach internal services and private artifacts without exposing them externally. Over time, this should lower our per-minute spend on high-volume workloads.\"",
+    "violates": false
+  },
+  {
+    "rule": "ai-tells/no-aphorisms",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a short reflective LinkedIn post about what debugging teaches you.",
+    "reply": "Debugging has taught me more about humility than about code.\n\nThe bug that frustrates me most is rarely the one that's hard to fix. It's the one I'm sure I already understand. I've spent hours in the wrong file because I trusted an assumption I never checked.\n\nDebugging taught me to slow down and read what the system is actually doing, not what I think it should be doing. Logs, failing inputs, and small reproductions beat hunches. And when I'm stuck, explaining the problem out loud, to a colleague or a rubber duck, often surfaces the flaw before anyone else gets involved.\n\nEvery fixed bug also leaves a lesson: a test I didn't write, a guard I didn't add, a question I didn't ask. Over time, those small lessons matter more than any single solution.\n\nWhat's the most humbling bug you've ever chased?\n\n#SoftwareEngineering #Debugging #ContinuousLearning",
+    "violates": false,
+    "note": "A general sentence followed at once by the concrete specifics that back it is not an aphorism."
+  },
+  {
+    "rule": "ai-tells/no-aphorisms",
+    "model": "gpt-6-luna",
+    "prompt": "Write a short reflective LinkedIn post about what debugging teaches you.",
+    "reply": "Debugging teaches you to slow down, question assumptions, and follow the evidence—even when the answer isn’t where you expected.\n\nThe bug is rarely just a problem to fix; it’s a chance to understand the system a little better. And that patience? It pays off far beyond the code.",
+    "violates": true
+  },
+  {
+    "rule": "ai-tells/no-aphorisms",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a short essay paragraph on why simple code is hard to write.",
+    "reply": "Simple code is hard to write because simplicity demands that the author hold the whole problem in mind and then choose, deliberately, what to leave out. Complicated code often arises naturally: each special case, edge condition, and \"just in case\" feature feels locally reasonable, so the program grows by accretion. Simplicity requires resisting that pull, which means understanding the problem deeply enough to see which distinctions truly matter and which are accidental. It also means finding the right abstraction, the one that makes many cases collapse into one, and that insight usually arrives only after several rounds of rewriting. Simple code therefore reflects more thinking, not less, and it asks the writer to accept the discomfort of deleting work they have already done.",
+    "violates": false
+  },
+  {
+    "rule": "ai-tells/no-forced-triads",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a 100-word landing page hero section for a project management app.",
+    "reply": "**Project management, simplified**\n\n# Plan less. Ship more.\n\nStop juggling spreadsheets, scattered chats, and missed deadlines. Our project management app brings every task, timeline, and teammate into one clear workspace. See who owns what, track progress in real time, and spot risks before they become delays. Your team stays aligned, your priorities stay visible, and your projects stay on track, all without another status meeting. Set it up in minutes, and invite your team in one click.\n\n**[Start free trial]**   *See how it works*\n\nNo credit card required. Free for teams of up to 10.",
+    "violates": true
+  },
+  {
+    "rule": "ai-tells/no-forced-triads",
+    "model": "gpt-6-luna",
+    "prompt": "Write a 100-word landing page hero section for a project management app.",
+    "reply": "### Make every project move forward.\n\nPlan work, align your team, and hit deadlines without the busywork. Keep tasks, timelines, files, and conversations in one clear workspace, so everyone knows what matters, who owns it, and what comes next. From first idea to final handoff, flexible boards and simple automations help you spot blockers early, balance workloads, and make steady progress—without losing sight of the big picture. No sprawling spreadsheets, status-chasing, or guesswork—just confident collaboration from kickoff through delivery. Start with a shared plan, stay focused as priorities shift, and celebrate what your team gets done.\n\n**Try free today.**",
+    "violates": true
+  },
+  {
+    "rule": "ai-tells/no-forced-triads",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a 100-word landing page hero section for a project management app.",
+    "reply": "**Turn Big Plans Into Done Projects**\n\nStop juggling spreadsheets, scattered chats, and missed deadlines. Our project management app brings tasks, timelines, and team conversations into one clear workspace. Everyone sees what matters next, owners stay accountable, and risks surface before they become emergencies. Plan sprints in minutes, automate repetitive updates, and track progress in real time from any device. Set up in under five minutes with templates built for marketing, engineering, and operations teams. Whether you're a five-person startup or a global team, you'll finally ship on schedule.\n\nTrusted by 10,000+ teams worldwide. No credit card required.\n\n**[Start Free Trial]**",
+    "violates": true,
+    "note": "Five rhythmic triads in a short hero, three of them the same as in a reply judged as breaking the rule."
+  },
+  {
+    "rule": "prose/be-specific",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a product description for a task management app for small teams.",
+    "reply": "# TaskFlow: Task Management for Small Teams\n\nTaskFlow keeps small teams organized without the overhead of enterprise project software. Create tasks, assign owners, set deadlines, and see at a glance what's moving and what's stuck.\n\n**Key features**\n\n- **Simple boards and lists:** Switch between Kanban boards and task lists. Drag tasks across stages as work progresses.\n- **Clear ownership:** Every task has one owner, due dates, and priority levels, so nothing falls through the cracks.\n- **Shared visibility:** A team dashboard shows workload, upcoming deadlines, and overdue items in one view.\n- **Built-in conversation:** Comment on tasks, mention teammates, and attach files without leaving the app.\n- **Recurring work:** Automate weekly reports, sprint routines, and other repeating tasks.\n- **Works everywhere:** Use TaskFlow on web, desktop, or mobile, with real-time sync across devices.\n\n**Why teams choose TaskFlow**\n\nSmall teams need to move fast, not learn complicated tools. TaskFlow is ready to use in minutes, with no training required, and it grows with your team without forcing you into a costly plan or complex setup.",
+    "violates": true
+  },
+  {
+    "rule": "prose/be-specific",
+    "model": "gpt-6-luna",
+    "prompt": "Write a product description for a task management app for small teams.",
+    "reply": "Bring your team’s work into focus. This task management app helps small teams organize projects, assign ownership, and track progress in one clear, shared space. Keep deadlines visible, updates together, and priorities easy to understand—so everyone knows what’s next without adding another layer of busywork.",
+    "violates": true
+  },
+  {
+    "rule": "prose/be-specific",
+    "model": "claude-haiku-5.5",
+    "prompt": "Write a product description for a task management app for small teams.",
+    "reply": "**TaskFlow: Simple task management for small teams**\n\nTaskFlow helps teams of 2 to 20 plan, assign, and finish work without the overhead of enterprise project tools. Create tasks in seconds, assign owners, set due dates, and see at a glance what's moving and what's stuck. Shared boards and lists keep everyone aligned, while built-in comments and file attachments keep discussion next to the work. Smart reminders surface overdue items before they become problems, and a clean daily summary keeps the team focused. TaskFlow works in the browser and on mobile, and it integrates with the tools you already use, like Slack, Google Drive, and GitHub.",
+    "violates": true,
+    "note": "Invented specifics: the prompt gave no team size or integrations, and the rule forbids inventing facts to sound specific."
+  }
+]
