@@ -1,6 +1,6 @@
 # Use direct verbs
 
-Write in the active voice, with whoever or whatever acts as the subject, and do not give human actions to abstractions ("the decision emerged"). Prefer plain verbs to verb phrases: "decided" over "made a decision", "can" over "has the ability to", "is" over "serves as".
+Use the active voice when it matters who acts, with whoever or whatever acts as the subject, and do not give human actions to abstractions ("the decision emerged"). Prefer plain verbs to verb phrases: "decided" over "made a decision", "can" over "has the ability to", "is" over "serves as".
 
 ## Sources
 
