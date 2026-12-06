@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -395,4 +395,51 @@ test('update also carries rules over; ids missing from the catalog are skipped',
   assert.deepEqual(installedIds(read(cwd, STYLE)), ['alpha/one', 'alpha/two']);
   assert.equal(read(cwd, 'CLAUDE.md'), '');
   assert.deepEqual(r.out.filter((l) => l.includes('gone/x')), ['No longer available, removed: gone/x']);
+});
+
+test('remove reports an unknown rule as an error line', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  const r = await run(['remove', 'no/such', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.err.filter((l) => !l.startsWith('warning:')), ['error: Unknown rule or category: no/such. Run "anti-slop list" to see what is available.']);
+});
+
+test('remove reports a malformed block as an error line', async () => {
+  const cwd = tmp();
+  put(cwd, STYLE, FRONTMATTER + '<!-- anti-slop:start v1 — managed by anti-slop; edits inside will be overwritten -->\nstuff\n');
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.err.filter((l) => !l.startsWith('warning:')), ['error: Malformed anti-slop block in .claude/output-styles/anti-slop.md: start marker without end marker']);
+});
+
+test('remove writes settings first; a failed settings write keeps the style file', { skip: process.getuid?.() === 0 }, async () => {
+  const cwd = tmp();
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  const before = read(cwd, STYLE);
+  chmodSync(join(cwd, '.claude/settings.json'), 0o444);
+  try {
+    const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+    assert.equal(r.code, 1);
+    const line = r.err.find((l) => l.startsWith('error: '));
+    assert.ok(line.endsWith('. The rules were not removed; .claude/settings.json still selects "Anti-slop".'), line);
+    assert.equal(read(cwd, STYLE), before);
+    assert.equal(previousOutputStyle(before), 'Concise');
+  } finally {
+    chmodSync(join(cwd, '.claude/settings.json'), 0o644);
+  }
+});
+
+test('remove restores settings for a style with a custom frontmatter name', async () => {
+  const cwd = tmp();
+  put(cwd, STYLE, FRONTMATTER.replace('name: Anti-slop', 'name: Mine'));
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  assert.equal(JSON.parse(read(cwd, '.claude/settings.json')).outputStyle, 'Mine');
+  assert.equal(previousOutputStyle(read(cwd, STYLE)), 'Concise');
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(read(cwd, '.claude/settings.json')).outputStyle, 'Concise');
+  assert.ok(!existsSync(join(cwd, STYLE)));
 });
