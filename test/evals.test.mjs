@@ -13,7 +13,7 @@ import {
   differsFrom,
 } from '../evals/checks.mjs';
 import { CASES } from '../evals/cases.mjs';
-import { systemPromptFor, formatTable } from '../scripts/run-evals.mjs';
+import { agentsFileFor, copilotArgs, formatTable } from '../scripts/run-evals.mjs';
 
 const catalog = loadCatalog(fileURLToPath(new URL('../rules/', import.meta.url)));
 
@@ -68,16 +68,23 @@ test('every case is well formed and names a rule in the catalog', () => {
   }
 });
 
-test('systemPromptFor installs one rule, or every rule for null', () => {
-  assert.equal(systemPromptFor('ai-tells/limit-em-dashes', catalog), renderBlock(['ai-tells/limit-em-dashes'], catalog));
-  assert.equal(systemPromptFor(null, catalog), renderBlock([...catalog.rules.keys()], catalog));
+test('agentsFileFor installs one rule, or every rule for null', () => {
+  assert.equal(agentsFileFor('ai-tells/limit-em-dashes', catalog), renderBlock(['ai-tells/limit-em-dashes'], catalog) + '\n');
+  assert.equal(agentsFileFor(null, catalog), renderBlock([...catalog.rules.keys()], catalog) + '\n');
+});
+
+test('copilotArgs runs one silent prompt and turns off custom instructions only without rules', () => {
+  const base = ['-p', 'Hi', '-s', '--model', 'claude-haiku-5.5', '--no-ask-user', '--no-auto-update'];
+  assert.deepEqual(copilotArgs({ prompt: 'Hi', model: 'claude-haiku-5.5', withRules: true }), base);
+  assert.deepEqual(copilotArgs({ prompt: 'Hi', model: 'claude-haiku-5.5', withRules: false }), [...base, '--no-custom-instructions']);
+  assert.ok(!copilotArgs({ prompt: 'Hi', model: 'm', withRules: true }).some((a) => a.startsWith('--allow')));
 });
 
 test('formatTable shows violation rates for both variants', () => {
   const table = formatTable(
     [{ id: 'em-dashes', rule: 'ai-tells/limit-em-dashes', without: { violations: 4, total: 6 }, with: { violations: 1, total: 6 } }],
-    { model: 'openai/gpt-4.1-mini', samples: 3 },
+    { model: 'claude-haiku-5.5', samples: 3 },
   );
-  assert.match(table, /openai\/gpt-4\.1-mini/);
+  assert.match(table, /claude-haiku-5\.5/);
   assert.match(table, /\| em-dashes \| `ai-tells\/limit-em-dashes` \| 4\/6 \(67%\) \| 1\/6 \(17%\) \|/);
 });
