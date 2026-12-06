@@ -469,3 +469,23 @@ test('user scope run from the home directory asks to switch instead of warning',
   assert.equal(JSON.parse(read(homedir, '.claude/settings.json')).outputStyle, 'Anti-slop');
   assert.equal(previousOutputStyle(read(homedir, STYLE)), 'Concise');
 });
+
+test('settings changed while the question was open are re-read before writing', async () => {
+  const cwd = tmp();
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
+  const confirm = async () => { put(cwd, '.claude/settings.json', '{"outputStyle":"Concise","model":"opus"}'); return true; };
+  const code = await main(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir: tmp(), isTTY: true, confirm, env: { ANTI_SLOP_RULES_DIR: RULES }, stdout: () => {}, stderr: () => {} });
+  assert.equal(code, 0);
+  assert.deepEqual(JSON.parse(read(cwd, '.claude/settings.json')), { outputStyle: 'Anti-slop', model: 'opus' });
+});
+
+test('settings that became invalid while the question was open are not written', async () => {
+  const cwd = tmp();
+  const err = [];
+  const confirm = async () => { put(cwd, '.claude/settings.json', '{'); return true; };
+  const code = await main(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir: tmp(), isTTY: true, confirm, env: { ANTI_SLOP_RULES_DIR: RULES }, stdout: () => {}, stderr: (s) => err.push(s) });
+  assert.equal(code, 1);
+  assert.equal(read(cwd, '.claude/settings.json'), '{');
+  assert.ok(existsSync(join(cwd, STYLE)));
+  assert.ok(err.some((l) => l.startsWith('error: .claude/settings.json is not valid JSON: ') && l.endsWith('. The style is installed in .claude/output-styles/anti-slop.md but not enabled.')), err.join('\n'));
+});
