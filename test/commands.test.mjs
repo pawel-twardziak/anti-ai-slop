@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { loadCatalog } from '../lib/catalog.mjs';
+import { renderBlock, installedIds } from '../lib/block.mjs';
+import { add, remove, update, resolveTargets, formatList, UnknownTargetError } from '../lib/commands.mjs';
+
+const catalog = loadCatalog(fileURLToPath(new URL('./fixtures/rules/', import.meta.url)));
+
+test('resolveTargets expands categories and normalizes path-like ids', () => {
+  assert.deepEqual(resolveTargets(['beta', 'alpha/one.md', 'alpha\\one', 'alpha/'], catalog),
+    ['alpha/one', 'alpha/two', 'beta/three']);
+  assert.throws(() => resolveTargets(['nope'], catalog), new UnknownTargetError('nope'));
+  assert.throws(() => resolveTargets(['alpha/nope'], catalog), new UnknownTargetError('alpha/nope'));
+});
+
+test('UnknownTargetError has the pinned message', () => {
+  assert.equal(new UnknownTargetError('nope').message,
+    'Unknown rule or category: nope. Run "anti-slop list" to see what is available.');
+});
+
+test('add creates a file, skips installed rules, supports --all', () => {
+  const r1 = add(null, ['alpha/one'], { all: false }, catalog);
+  assert.equal(r1.text, renderBlock(['alpha/one'], catalog) + '\n');
+  assert.deepEqual(r1.messages, ['Added alpha/one']);
+  const r2 = add(r1.text, ['alpha'], { all: false }, catalog);
+  assert.deepEqual(installedIds(r2.text), ['alpha/one', 'alpha/two']);
+  assert.deepEqual(r2.messages, ['Already installed: alpha/one', 'Added alpha/two']);
+  assert.deepEqual(installedIds(add('', [], { all: true }, catalog).text), ['alpha/one', 'alpha/two', 'beta/three']);
+});
+
+test('remove drops rules and the empty block, keeping user content', () => {
+  const start = add('# Mine\n', ['alpha/one', 'beta'], { all: false }, catalog).text;
+  const r = remove(start, ['beta/three', 'alpha/two'], catalog);
+  assert.deepEqual(installedIds(r.text), ['alpha/one']);
+  assert.deepEqual(r.messages, ['Not installed: alpha/two', 'Removed beta/three']);
+  assert.equal(remove(r.text, ['alpha'], catalog).text, '# Mine\n');
+  assert.deepEqual(remove(null, ['alpha'], catalog), { text: null, messages: ['No anti-slop block found'] });
+});
+
+test('any write drops rules missing from the catalog; update re-renders', () => {
+  const stale = add('', ['alpha/one'], { all: false }, catalog).text
+    .replace('<!-- rule: alpha/one -->', '<!-- rule: alpha/one -->\n<!-- rule: gone/old -->');
+  const r = update(stale, catalog);
+  assert.deepEqual(installedIds(r.text), ['alpha/one']);
+  assert.deepEqual(r.messages, ['No longer available, removed: gone/old', 'Updated 1 rule(s)']);
+  assert.deepEqual(update('# Mine\n', catalog), { text: null, messages: ['No anti-slop block found'] });
+});
+
+test('CRLF target files stay CRLF', () => {
+  const r = add('# Mine\r\n', ['alpha/two'], { all: false }, catalog);
+  assert.ok(!/(?<!\r)\n/.test(r.text), 'every \\n is preceded by \\r');
+  assert.deepEqual(installedIds(r.text.replaceAll('\r\n', '\n')), ['alpha/two']);
+  assert.equal(remove(r.text, ['alpha/two'], catalog).text, '# Mine\r\n');
+});
+
+test('formatList shows titles, descriptions and install marks', () => {
+  assert.equal(formatList(catalog, new Set(['alpha/one'])), [
+    'Alpha rules (alpha) — Rules used by the tests.',
+    '  [x] alpha/one  Rule one',
+    '  [ ] alpha/two  Rule two!',
+    '',
+    'beta',
+    '  [ ] beta/three  Rule three',
+  ].join('\n'));
+});
