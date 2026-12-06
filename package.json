@@ -12,6 +12,11 @@
   "bin": {
     "anti-slop": "bin/anti-slop.mjs"
   },
+  "files": [
+    "bin",
+    "lib",
+    "rules"
+  ],
   "engines": {
     "node": ">=20"
   },

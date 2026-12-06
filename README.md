@@ -84,4 +84,4 @@ Many rules are adapted from other people's writing. Record every source under `#
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
