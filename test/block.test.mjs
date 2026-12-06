@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
-import { renderBlock, findBlock, installedIds, installedVersion, replaceBlock, startMarker, BlockFormatError, START_MARKER, END_MARKER } from '../lib/block.mjs';
+import { renderBlock, findBlock, installedIds, installedVersion, previousOutputStyle, withPreviousOutputStyle, replaceBlock, startMarker, BlockFormatError, START_MARKER, END_MARKER } from '../lib/block.mjs';
 import { VERSION } from '../lib/version.mjs';
 
 const catalog = loadCatalog(fileURLToPath(new URL('./fixtures/rules/', import.meta.url)));
@@ -126,3 +126,20 @@ test('installedVersion reads the version from the start marker', () => {
   assert.equal(findBlock(legacy).start, 0, 'a block without a version is still found');
 });
 
+
+test('previous-style line round-trips through render and read', () => {
+  const block = renderBlock(['alpha/one'], catalog, '9.9.9', 'Con"cise');
+  assert.equal(block.split('\n')[1], '<!-- anti-slop:previous-output-style "Con\\"cise" -->');
+  assert.equal(previousOutputStyle(block + '\n'), 'Con"cise');
+  assert.equal(previousOutputStyle(renderBlock(['alpha/one'], catalog) + '\n'), null);
+});
+
+test('withPreviousOutputStyle sets, replaces and removes the line only inside the block', () => {
+  const text = 'before\r\n\r\n' + renderBlock(['alpha/one'], catalog).replaceAll('\n', '\r\n') + '\r\nafter\r\n';
+  const set = withPreviousOutputStyle(text, 'Concise');
+  assert.equal(previousOutputStyle(set), 'Concise');
+  assert.ok(set.includes('<!-- anti-slop:previous-output-style "Concise" -->\r\n'));
+  assert.equal(previousOutputStyle(withPreviousOutputStyle(set, 'Learning')), 'Learning');
+  assert.equal(withPreviousOutputStyle(set, null), text);
+  assert.equal(withPreviousOutputStyle('no block\n', 'X'), 'no block\n');
+});

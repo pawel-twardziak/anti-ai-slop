@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
-import { renderBlock, installedIds } from '../lib/block.mjs';
+import { renderBlock, installedIds, previousOutputStyle, withPreviousOutputStyle } from '../lib/block.mjs';
 import { VERSION } from '../lib/version.mjs';
 import { add, remove, update, resolveTargets, formatList, UnknownTargetError } from '../lib/commands.mjs';
 
@@ -83,4 +83,12 @@ test('update reports the version change', () => {
   const r = update(old, catalog);
   assert.deepEqual(r.messages, [`Updated 1 rule(s) (v0.0.1 → v${VERSION})`]);
   assert.ok(r.text.includes(`<!-- anti-slop:start v${VERSION} `));
+});
+
+test('add, remove and update keep the previous-style line', () => {
+  let text = withPreviousOutputStyle(add(null, ['alpha/one'], { all: false }, catalog).text, 'Concise');
+  text = add(text, ['beta'], { all: false }, catalog).text;
+  text = remove(text, ['beta'], catalog).text;
+  text = update(text, catalog).text;
+  assert.equal(previousOutputStyle(text), 'Concise');
 });
