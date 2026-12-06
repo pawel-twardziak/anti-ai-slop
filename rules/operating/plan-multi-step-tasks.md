@@ -1,6 +1,6 @@
 # State a plan for multi-step tasks
 
-For a task with several steps, state a short plan before you start: the steps, each with how you will check it.
+For a non-trivial task with several steps, state a short plan before you start: the steps, each with how you will check it.
 
 ## Why
 
