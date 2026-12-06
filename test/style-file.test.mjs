@@ -43,3 +43,9 @@ test('resolveScope paths and labels', () => {
   assert.equal(c.stylePath, join('/c', 'output-styles', 'anti-slop.md'));
   assert.equal(c.settings[2].path, join('/c', 'settings.json'));
 });
+
+test('readFrontmatter strips one pair of matching quotes from name', () => {
+  assert.equal(readFrontmatter('---\nname: "Mine"\n---\n').name, 'Mine');
+  assert.equal(readFrontmatter("---\nname: 'Mine'\n---\n").name, 'Mine');
+  assert.equal(readFrontmatter('---\nname: "Mine\'\n---\n').name, '"Mine\'');
+});
