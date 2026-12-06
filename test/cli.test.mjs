@@ -61,6 +61,17 @@ test('errors exit 1 and write nothing', () => {
   assert.equal(readFileSync(join(bad.cwd, 'AGENTS.md'), 'utf8'), '<!-- anti-slop:end -->\n');
 });
 
+test('remove --all uninstalls everything; remove without targets is an error', () => {
+  const { cwd } = run(['add', '--all']);
+  const none = run(['remove'], cwd);
+  assert.equal(none.code, 1);
+  assert.ok(none.err.includes('error: nothing to remove; give rule ids, categories or --all'));
+  const all = run(['remove', '--all'], cwd);
+  assert.equal(all.code, 0);
+  assert.deepEqual(all.out, ['Removed alpha/one', 'Removed alpha/two', 'Removed beta/three', 'Wrote AGENTS.md']);
+  assert.equal(readFileSync(join(cwd, 'AGENTS.md'), 'utf8'), '');
+});
+
 test('Claude Code hint appears only when CLAUDE.md lacks @AGENTS.md', () => {
   const HINT = 'Hint: CLAUDE.md exists here, so Claude Code does not read AGENTS.md. Add a line "@AGENTS.md" to CLAUDE.md, or install with --file CLAUDE.md.';
   const a = run(['list']);

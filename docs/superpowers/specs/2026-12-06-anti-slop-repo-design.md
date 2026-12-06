@@ -91,6 +91,7 @@ Run straight from the repository: `npx github:<account>/anti-slop <command>`. Op
 | `list` | categories (title, description) and their rules (id, title), with installed rules marked for the target file |
 | `add <id\|category>…` | adds rules to the block; creates the file and/or block if missing; already-installed rules are skipped |
 | `add --all` | adds every rule |
+| `remove --all` | removes every installed rule; `add`/`remove` without targets or `--all` is an error |
 | `remove <id\|category>…` | removes rules from the block; when the block becomes empty, the block is removed (the file is kept) |
 | `update` | re-renders installed rules from the current repository version |
 
