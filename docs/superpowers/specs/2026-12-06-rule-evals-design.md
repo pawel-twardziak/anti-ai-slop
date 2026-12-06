@@ -65,7 +65,9 @@ An eval only shows an effect if the model breaks the rule without it. The first 
 - It answers with a JSON array `[{n, violates, quote}]`. A violation must quote the reply; a quote not found in the reply (ignoring case, spacing and curly quotes) voids that verdict. Replies without a valid verdict are left out of the judge's counts. No JSON array: one retry, then the case has no verdicts.
 - The judge is a mid-tier model from the other vendor: `gpt-6.1-terra` grades Claude replies, `claude-sonnet-5.5` grades GPT replies (`--judge-model` overrides). Comparing "without" and "with" for one model uses one judge, so it is fair; comparing judge rows across vendors mixes two judges.
 - Check against the code checks (72 replies from the first calibration): on `no-ai-vocabulary` the judge matched the pattern on all 24 replies; on `no-flattery` it found 4 more (for example "I admire the months of work") and rejected 1 false hit of the pattern; on `no-not-x-but-y` it found 12 contrasts the patterns missed ("Great tools don't get in the way—they make…") and counted short "X, not Y" tails as negative tails. All 162 verdicts in the checks were valid JSON with quotes found in the replies.
-- A human spot-check of about 20 verdicts is the remaining check before trusting the judge's numbers.
+- Human spot-check (2026-12-07): the maintainer graded 21 verdicts (3 per judged rule plus `no-kicker-endings`) and agreed with 15. The judge was too strict on short in-sentence contrasts under `no-not-x-but-y`, a courtesy sign-off and a general sentence backed by examples, and too lenient on five rhythmic triads and on invented specifics under `be-specific`.
+- These 21 replies and the maintainer's verdicts are `evals/judge-reference.json`. `node scripts/check-judge.mjs` sends them to the judges the evals would use and reports agreement per rule and every disagreement; run it after changing the judge prompt or a judged rule (14 judge calls).
+- Fixes: the judge prompt now asks to read the whole reply, check every part of the rule (including bans such as inventing facts) and count only the pattern the rule names, not a sentence of the same shape doing another job; `no-not-x-but-y` now says a contrast inside a sentence that names a real alternative is fine. Agreement went from 14/21 with the old prompt to 18/21 and 19/21 in two runs with the new one. The prompt was tuned on the same 21 replies, so these figures are optimistic until checked on newly graded replies.
 
 ### Runner: `scripts/run-evals.mjs`
 
@@ -103,7 +105,7 @@ Cost: each Copilot CLI call sends about 29k input tokens (Copilot's system promp
 
 ### Tests
 
-The `check` functions, the case list and the runner's pure parts (`agentsFileFor`, `copilotArgs`, `formatTable`) are tested in `test/evals.test.mjs` with no model calls. They run in the normal CI.
+The `check` functions, the case list and the runner's pure parts (`agentsFileFor`, `copilotArgs`, `formatTable`) are tested in `test/evals.test.mjs` with no model calls. The judge's prompt and parsing are tested in `test/judge.test.mjs`, the reference set and agreement report in `test/check-judge.test.mjs`. They run in the normal CI.
 
 ## First results
 

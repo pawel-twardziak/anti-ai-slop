@@ -56,3 +56,10 @@ test('shuffled is a deterministic permutation for a given seed', () => {
   assert.notDeepEqual(a, items);
   assert.deepEqual(items, [1, 2, 3, 4, 5, 6, 7, 8]);
 });
+
+test('judgePrompt asks for the whole reply and every part of the rule, and only for the pattern it names', () => {
+  const prompt = judgePrompt(rule, ['A reply.']);
+  assert.match(prompt, /whole reply/);
+  assert.match(prompt, /every part of the rule/);
+  assert.match(prompt, /same shape/);
+});
