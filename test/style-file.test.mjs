@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { FRONTMATTER, STYLE_NAME, readFrontmatter, ensureFrontmatter, styleName, isEmptyStyle, resolveScope } from '../lib/style-file.mjs';
 
 test('ensureFrontmatter creates, prepends and keeps', () => {
@@ -65,4 +65,21 @@ test('resolveScope lists each instruction file once when config and project coin
   assert.deepEqual(same.instructionFiles.map((f) => f.label), ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md']);
   const cfg = resolveScope('user', { cwd: '/w', homedir: '/h', env: { CLAUDE_CONFIG_DIR: join('/w', '.claude') } });
   assert.equal(new Set(cfg.instructionFiles.map((f) => f.path)).size, cfg.instructionFiles.length);
+});
+
+test('resolveScope reads a settings file once when the project and config layers coincide', () => {
+  const key = (p) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
+  const user = resolveScope('user', { cwd: '/h', homedir: '/h', env: {} });
+  assert.equal(new Set(user.settings.map((s) => key(s.path))).size, user.settings.length);
+  assert.equal(user.settings[user.writeIndex].path, join('/h', '.claude', 'settings.json'));
+  assert.deepEqual(user.settings.map((s) => s.label), ['.claude/settings.local.json', '~/.claude/settings.json']);
+  const project = resolveScope('project', { cwd: '/h', homedir: '/h', env: {} });
+  assert.equal(new Set(project.settings.map((s) => key(s.path))).size, project.settings.length);
+  assert.equal(project.settings[project.writeIndex].label, '.claude/settings.json');
+});
+
+test('resolveScope compares paths case-insensitively on Windows', { skip: process.platform !== 'win32' }, () => {
+  const u = resolveScope('user', { cwd: 'C:/Users/Me', homedir: 'c:/users/me', env: {} });
+  assert.equal(u.settings.length, 2);
+  assert.equal(u.instructionFiles.length, 3);
 });

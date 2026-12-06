@@ -443,3 +443,14 @@ test('remove restores settings for a style with a custom frontmatter name', asyn
   assert.equal(JSON.parse(read(cwd, '.claude/settings.json')).outputStyle, 'Concise');
   assert.ok(!existsSync(join(cwd, STYLE)));
 });
+
+test('user scope run from the home directory asks to switch instead of warning', async () => {
+  const homedir = tmp();
+  put(homedir, '.claude/settings.json', '{"outputStyle":"Concise"}');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user'], { cwd: homedir, homedir, answers: [true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, ['outputStyle is "Concise" in ~/.claude/settings.json. Switch to "Anti-slop"? [y/N]']);
+  assert.ok(!r.err.some((l) => l.includes('overrides')));
+  assert.equal(JSON.parse(read(homedir, '.claude/settings.json')).outputStyle, 'Anti-slop');
+  assert.equal(previousOutputStyle(read(homedir, STYLE)), 'Concise');
+});
