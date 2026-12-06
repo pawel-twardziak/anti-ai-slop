@@ -1,6 +1,6 @@
 # No "not X, it's Y" contrasts
 
-Do not frame a point as the correction of something nobody said: "It's not X, it's Y", "The question isn't X, it's Y", "Not X. Not Y. A Z.", the same contrast split across two sentences ("This does not mean X. It means Y."), or a negative tail ("…, no guessing"). State Y directly.
+Do not frame a point as the correction of something nobody said: "It's not X, it's Y", "The question isn't X, it's Y", "Not X. Not Y. A Z.", the same contrast split across two sentences ("This does not mean X. It means Y."), or a clipped negative tail ("…, no guessing", "…, no fluff"). State Y directly. A contrast inside a sentence that names a real alternative the reader might choose ("ideas instead of plumbing", "clearer, not noisier") is fine.
 
 ## Sources
 
