@@ -231,14 +231,29 @@ test('remove without a style file changes nothing', async () => {
   assert.ok(!existsSync(join(r.cwd, '.claude')));
 });
 
-test('remove with invalid write-layer settings warns and still removes the rules', async () => {
+test('remove of the last rule with invalid write-layer settings stops and writes nothing', async () => {
   const cwd = tmp();
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
   await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  const before = read(cwd, STYLE);
   put(cwd, '.claude/settings.json', '{');
   const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.err.filter((l) => l.startsWith('error: ')).length, 1);
+  assert.ok(r.err.some((l) => l.startsWith('error: .claude/settings.json is not valid JSON: ')), r.err.join('\n'));
+  assert.ok(!r.out.some((l) => l.startsWith('Removed') || l.startsWith('Wrote') || l.startsWith('Deleted')), r.out.join('\n'));
+  assert.equal(read(cwd, STYLE), before);
+  assert.equal(previousOutputStyle(before), 'Concise');
+  assert.equal(read(cwd, '.claude/settings.json'), '{');
+});
+
+test('remove of some rules does not read the settings', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha', '--output-style', 'project', '--yes'], { cwd });
+  put(cwd, '.claude/settings.json', '{');
+  const r = await run(['remove', 'alpha/one', '--output-style', 'project'], { cwd });
   assert.equal(r.code, 0);
-  assert.ok(r.err.includes('warning: .claude/settings.json is not valid JSON; outputStyle was not restored'));
-  assert.ok(!existsSync(join(cwd, STYLE)));
+  assert.ok(!installedIds(read(cwd, STYLE)).includes('alpha/one'));
   assert.equal(read(cwd, '.claude/settings.json'), '{');
 });
 
