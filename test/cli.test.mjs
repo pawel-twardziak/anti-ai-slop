@@ -51,6 +51,11 @@ test('help and no command print usage and exit 0', async () => {
   }
 });
 
+test('usage says --yes answers yes', async () => {
+  const r = await run(['--help']);
+  assert.match(r.out.join('\n'), /^  --yes +answer yes to every question$/m);
+});
+
 test('errors exit 1 and write nothing', async () => {
   const r = await run(['add', 'nope']);
   assert.equal(r.code, 1);
