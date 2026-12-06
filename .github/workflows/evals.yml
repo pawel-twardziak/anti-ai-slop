@@ -1,0 +1,48 @@
+name: Evals
+
+# Every run waits for a maintainer's approval: the job uses the "evals" environment,
+# which has required reviewers. Nothing calls a model before someone approves the run.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: GitHub Models model id
+        default: openai/gpt-4.1-mini
+      samples:
+        description: Samples per prompt and variant
+        default: '3'
+  pull_request:
+    paths:
+      - 'rules/**'
+      - 'evals/**'
+      - 'scripts/run-evals.mjs'
+
+permissions:
+  contents: read
+  models: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    environment: evals
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Run evals
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MODEL: ${{ inputs.model || 'openai/gpt-4.1-mini' }}
+          SAMPLES: ${{ inputs.samples || '3' }}
+        run: node scripts/run-evals.mjs --model "$MODEL" --samples "$SAMPLES" --out replies.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-replies
+          path: replies.json
+          if-no-files-found: ignore
