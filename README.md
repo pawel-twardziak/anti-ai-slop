@@ -31,6 +31,46 @@ Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, 
 - Most projects: use the default, `AGENTS.md`.
 - The project already has a `CLAUDE.md`: Claude Code then ignores `AGENTS.md`. Add a line `@AGENTS.md` to `CLAUDE.md`, or install with `--file CLAUDE.md`. The CLI prints a hint when it detects this.
 - Do not install the same rules into both files. Copilot and Grok read both and would see every rule twice.
+- Claude Code only: to put the rules in the system prompt instead of the conversation, see [Claude Code: rules in the system prompt](#claude-code-rules-in-the-system-prompt).
+
+## Claude Code: rules in the system prompt
+
+A test on Claude Code 2.1.337 showed where the text ends up. `CLAUDE.md` and `AGENTS.md` are added to the first user message, inside a `<system-reminder>`. An output style is added to the system prompt. If you want the rules in the system prompt, install them as an output style:
+
+```sh
+npx github:pawel-twardziak/anti-ai-slop add --all --output-style project   # .claude/output-styles/anti-slop.md
+npx github:pawel-twardziak/anti-ai-slop add --all --output-style user      # ~/.claude/output-styles/anti-slop.md
+```
+
+`list`, `add`, `remove` and `update` all take `--output-style`. It cannot be combined with `--file`. For the user scope, `CLAUDE_CONFIG_DIR` is used instead of `~/.claude` when it is set. The style is named `Anti-slop` and keeps Claude Code's coding instructions (`keep-coding-instructions: true`). Anything else you wrote in that style file is left alone.
+
+Installing the file is not enough: Claude Code has to select the style. The CLI therefore asks before it changes `outputStyle` in `.claude/settings.json` (project) or `settings.json` in the config directory (user):
+
+- `Claude Code is not using the "Anti-slop" output style. Enable it in .claude/settings.json? [y/N]` (default no). If another style is already set: `outputStyle is "Concise" in .claude/settings.json. Switch to "Anti-slop"? [y/N]`.
+- `AGENTS.md also has anti-slop rules. … Remove them so Claude Code does not see them twice? [Y/n]` (default yes). See below.
+
+`--yes` answers yes to every question. Without a terminal and without `--yes`, nothing that needs confirmation is changed and a `Hint:` line says what to do by hand. When you switch from another style, its name is recorded in the block (`<!-- anti-slop:previous-output-style "Concise" -->`). If `.claude/settings.local.json` already sets a different style, it overrides the file the CLI would write, and the CLI warns instead of asking.
+
+`remove` of the last rule gives the setting back: it restores the recorded style, or deletes the `outputStyle` key when none was recorded, but only if the settings file still selects `Anti-slop`. The settings are written before the style file, and the style file is deleted when only its frontmatter is left.
+
+### Moving rules out of CLAUDE.md and AGENTS.md
+
+If `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md` (and for the user scope `~/.claude/CLAUDE.md`) already hold an anti-slop block, those rules are carried into the style. Rules the catalog no longer has are dropped and reported as `No longer available, removed: <id>`. The blocks are removed only when the style is active after the run, so the rules are never lost and never listed twice:
+
+- `CLAUDE.md` blocks are removed without asking.
+- The `AGENTS.md` block is removed after the question above. It is skipped when `CLAUDE.md` exists without an `@AGENTS.md` line, because Claude Code does not read `AGENTS.md` then.
+- If the style is not active (you answered no, there was no terminal, or another file overrides it), the blocks stay and the CLI says so.
+
+### Limits
+
+- Output styles are Claude Code only. Codex, Copilot and Grok keep reading rules from `AGENTS.md`; system-prompt support for them will come separately. If you use those tools as well, answer no to the `AGENTS.md` question.
+- Claude Code uses one output style at a time. Selecting `Anti-slop` replaces whatever style you had.
+- The CLI never starts Claude Code. It calls the style active when the style file exists and the `outputStyle` setting, read with Claude Code's precedence (`.claude/settings.local.json`, then `.claude/settings.json`, then the user settings), names it. Managed settings and launch flags such as `--settings` are not seen. To check by hand, run `/config` in Claude Code and look at the output style setting.
+- `settings.json` is rewritten with its own indentation and line endings, but only the `outputStyle` key is meant to change; other formatting may change.
+
+### Without the CLI
+
+Claude Code can also load a file into the system prompt at launch: `claude --append-system-prompt-file AGENTS.md`.
 
 ## What gets installed
 
