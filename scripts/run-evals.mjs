@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
 import { renderBlock } from '../lib/block.mjs';
 import { CASES } from '../evals/cases.mjs';
+import { tally } from './summarize-evals.mjs';
 
 const DEFAULT_MODEL = 'claude-haiku-5.5';
 const DEFAULT_SAMPLES = 3;
@@ -81,7 +82,8 @@ async function complete(bin, { prompt, model, agentsFile }) {
       if (agentsFile !== null) writeFileSync(join(dir, 'AGENTS.md'), agentsFile);
       const result = await run(bin, copilotArgs({ prompt, model, withRules: agentsFile !== null }), dir);
       if (result.code === 0) return result.stdout.trim();
-      if (attempt === MAX_ATTEMPTS) {
+      const unavailable = /is not available/i.test(result.stderr + result.stdout);
+      if (unavailable || attempt === MAX_ATTEMPTS) {
         const reason = result.signal ? `killed by ${result.signal}` : `exit ${result.code}`;
         throw new Error(`copilot ${reason}: ${(result.stderr || result.stdout).trim().slice(0, 500)}`);
       }
@@ -144,13 +146,7 @@ async function main() {
     CONCURRENCY,
   );
 
-  const results = CASES.map((c) => {
-    const tally = (variant) => {
-      const mine = replies.filter((r) => r.case === c.id && r.variant === variant);
-      return { violations: mine.filter((r) => r.violations > 0).length, total: mine.length };
-    };
-    return { id: c.id, rule: c.rule, without: tally('without'), with: tally('with') };
-  });
+  const results = CASES.map((c) => ({ id: c.id, rule: c.rule, ...tally(replies, c.id) }));
 
   const table = formatTable(results, opts);
   process.stdout.write(table);

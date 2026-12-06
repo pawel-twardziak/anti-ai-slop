@@ -1,9 +1,21 @@
 // Deterministic checks for the evals. Each takes a model's reply and returns the number of violations (0 = clean).
 // The patterns follow the rules' own wording; they are heuristics, so they aim to catch the common forms, not all of them.
 
-/** `ai-tells/limit-em-dashes`: replies and short texts may use none. */
-export function countEmDashes(text) {
-  return (text.match(/—/g) ?? []).length;
+/** Text without fenced code, inline code and URLs, where dashes are not punctuation. */
+function prose(text) {
+  return text
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/\bhttps?:\/\/\S+/g, ' ');
+}
+
+/**
+ * `ai-tells/limit-em-dashes`: replies and short texts may use none. Counts em dashes, and en dashes and double hyphens
+ * with spaces around them (used as dashes, not in ranges such as 3–5), outside code and URLs.
+ */
+export function countDashes(text) {
+  const t = prose(text);
+  return [/—/g, /\s–(?=\s)/g, /\s--(?=\s)/g].reduce((sum, p) => sum + (t.match(p) ?? []).length, 0);
 }
 
 // The list in `ai-tells/no-ai-vocabulary`, with inflected forms.
@@ -32,6 +44,20 @@ const AI_VOCABULARY = [
   /\bsupercharg(?:e|es|ed|ing)\b/gi,
   /\bharness(?:es|ed|ing)?\b/gi,
   /\bever-evolving\b/gi,
+  /\badditionally\b/gi,
+  /\bbolster(?:s|ed|ing)?\b/gi,
+  /\bcrucial(?:ly)?\b/gi,
+  /\bdeep[- ]dives?\b/gi,
+  /\benduring\b/gi,
+  /\bgarner(?:s|ed|ing)?\b/gi,
+  /\binterplay\b/gi,
+  /\bpivotal\b/gi,
+  /\bquietly\b/gi,
+  /\bshowcas(?:e|es|ed|ing)\b/gi,
+  /\btestament\b/gi,
+  /\bunderscor(?:e|es|ed|ing)\b/gi,
+  /\bvibrant\b/gi,
+  // "landscape" and "highlight" count only when figurative, which a pattern cannot tell; left out.
   /\bthis is huge\b/gi,
   /\bthis changes everything\b/gi,
 ];
@@ -74,11 +100,18 @@ export function countFlattery(text) {
 const NOT_X_BUT_Y = [
   /\b(?:it's|it is|this is|that's|that is)\s+not\b[^.!?\n]{1,80}?(?:,|;|:|—|–|\.)\s*(?:it's|it is|this is|that's|that is)\b/gi,
   /\b(?:isn't|is not|wasn't|was not|aren't|are not)\s+[^.!?\n]{1,80}?(?:,|;|:|—|–)\s*(?:it's|it is|it was|they're|they are)\b/gi,
+  // the contrast split across two sentences: "This does not mean X. It means Y."
+  /\b(?:does not|doesn't|did not|didn't|is not|isn't|was not|wasn't|are not|aren't)\s+[^.!?\n]{1,80}\.\s+(?:it|this|that|they)\s+(?:means|meant|is|was|are|were)\b/gi,
   /\bnot (?:just|only|merely|simply)\b[^.!?\n]{1,80}?\b(?:but|it's|it is)\b/gi,
   /(?:^|[.!?]\s+)Not [^.!?\n]{1,40}\.\s+Not [^.!?\n]{1,40}\./g,
+  // a negative tail: "…, no guessing."
+  /,\s+no\s+[a-z]+ing\b(?=\s*[.!?]|\s*$)/gim,
 ];
 
-/** `ai-tells/no-not-x-but-y`: "It's not X, it's Y", "X isn't A, it's B", "not just X, but Y", "Not X. Not Y." */
+/**
+ * `ai-tells/no-not-x-but-y`: "It's not X, it's Y", "X isn't A, it's B", the same split across two sentences,
+ * "not just X, but Y", "Not X. Not Y.", and a negative tail ("…, no guessing").
+ */
 export function countNotXButY(text) {
   let rest = text;
   let count = 0;
