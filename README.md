@@ -6,7 +6,7 @@ Works with Claude Code, Codex, GitHub Copilot and Grok Build.
 
 ## Quick start
 
-Run these in the root of your project. Node.js 20 or newer is required.
+Run these in the root of your project. Node.js 22 or newer is required.
 
 ```sh
 npx github:pawel-twardziak/anti-ai-slop list                          # categories and rules; [x] = installed
