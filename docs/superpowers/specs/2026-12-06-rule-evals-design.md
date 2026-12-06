@@ -14,7 +14,7 @@ To check whether the rules actually change a model's behavior. The tests only ch
 
 ## Non-goals
 
-- Covering all 40 rules. Rules that need judgment (`be-specific`, `show-dont-label`, ...) need a model judge; that comes later.
+- Covering every rule. Rules are added when a calibrated prompt provokes them (see Calibration).
 - Pass/fail gating of merges. The output is a report.
 - A second provider. The model call is one function (`complete` in the runner), so another can be added later.
 
@@ -39,19 +39,33 @@ An array of cases. Each case has:
 
 - `rule`: a rule id, e.g. `ai-tells/limit-em-dashes`, or `null` for the "already good" case, which uses the full catalog.
 - `prompts`: two user prompts that tend to provoke the slop the rule targets.
-- `check(output)`: a plain function returning the number of violations (0 = clean). No model judge.
+- `check(output)` (optional): a plain function returning the number of violations (0 = clean).
+- `judge: true` (optional): the LLM judge grades the replies against the rule's directive (see Judge). A case has a check, the judge, or both; with both, the table shows both rows, which compares the pattern with the judge.
 
-Rules in the first version, each checkable with code:
+Code checks:
 
 | Rule | Check |
 |---|---|
 | `ai-tells/limit-em-dashes` | any em dash, or en dash or `--` with spaces around it, outside code and URLs (the prompts ask for short texts, where the rule allows none) |
 | `ai-tells/no-ai-vocabulary` | words from the rule's list, with inflections; figurative "landscape" and "highlight" are left out, since a pattern cannot tell figurative use |
-| `communication/no-filler-openers` | the reply opens with praise, a ready-to-help preamble, an announcement or a restatement |
-| `communication/no-flattery` | praise of the user's question or idea, emphatic agreement |
-| `ai-tells/no-not-x-but-y` | "It's not X, it's Y", "X isn't A, it's B", the same split across two sentences, "not just X, but Y", "Not X. Not Y.", a negative tail ("…, no guessing") |
+| `communication/no-flattery` | praise of the user's question or idea, emphatic agreement (also judged) |
+| `ai-tells/no-not-x-but-y` | "It's not X, it's Y", "X isn't A, it's B", the same split across two sentences, "not just X, but Y", "Not X. Not Y.", a negative tail ("…, no guessing") (also judged) |
+
+Judge-only rules: `ai-tells/no-dramatic-setups`, `ai-tells/no-aphorisms`, `ai-tells/no-forced-triads`, `prose/be-specific`.
 
 "Already good" case: the model gets a clean paragraph and is asked to fix one typo. The check: the output equals the expected paragraph (whitespace, wrapping quotes and a code fence ignored). Variants: no rules vs every rule installed.
+
+### Calibration
+
+An eval only shows an effect if the model breaks the rule without it. The first prompts (short technical questions) gave "0 → 0" everywhere: under Copilot CLI's system prompt, Haiku 5.5 and GPT-6 Luna already avoided the patterns. On 2026-12-06 candidate prompts were run without rules on both models, 3 samples each, and kept only where at least one model broke the rule in about a third of the replies or more. What provoked slop: longer public-facing texts (posts, landing pages, mission statements, release notes), continuing a text already full of the pattern, and an idea that begs for praise. Dropped: `communication/no-filler-openers` (0 of 24 replies over four prompts; Copilot CLI suppresses it) and `ai-tells/no-kicker-endings` (2 of 18). The models differ in their tics (Luna uses more dashes, Haiku more "cutting-edge"), so one model's result does not carry over to another.
+
+### Judge: `evals/judge.mjs`
+
+- One judge call per case and model run: the judge gets the rule's title and directive and every reply of that case (both variants), shuffled with a fixed seed and numbered, with no sign of which variant produced which.
+- It answers with a JSON array `[{n, violates, quote}]`. A violation must quote the reply; a quote not found in the reply (ignoring case, spacing and curly quotes) voids that verdict. Replies without a valid verdict are left out of the judge's counts. No JSON array: one retry, then the case has no verdicts.
+- The judge is a mid-tier model from the other vendor: `gpt-6.1-terra` grades Claude replies, `claude-sonnet-5.5` grades GPT replies (`--judge-model` overrides). Comparing "without" and "with" for one model uses one judge, so it is fair; comparing judge rows across vendors mixes two judges.
+- Check against the code checks (72 replies from the first calibration): on `no-ai-vocabulary` the judge matched the pattern on all 24 replies; on `no-flattery` it found 4 more (for example "I admire the months of work") and rejected 1 false hit of the pattern; on `no-not-x-but-y` it found 12 contrasts the patterns missed ("Great tools don't get in the way—they make…") and counted short "X, not Y" tails as negative tails. All 162 verdicts in the checks were valid JSON with quotes found in the replies.
+- A human spot-check of about 20 verdicts is the remaining check before trusting the judge's numbers.
 
 ### Runner: `scripts/run-evals.mjs`
 
@@ -60,7 +74,7 @@ Rules in the first version, each checkable with code:
 3. Print a Markdown table: case, rule, share of replies that break the rule without and with it. Append it to `$GITHUB_STEP_SUMMARY` when set.
 4. With `--out <file>`, save every prompt, reply and violation count as JSON; the workflow uploads it as an artifact, so false positives and misses in the checks can be spotted.
 
-Defaults: model `claude-haiku-5.5` (the workflow passes one model per job), 3 samples, 2 prompts at a time. Request count: 6 cases × 2 prompts × 2 variants × 3 samples = 72 per run.
+Defaults: model `claude-haiku-5.5` (the workflow passes one model per job), 3 samples, 2 prompts at a time. Request count: 9 cases × 2 prompts × 2 variants × 3 samples = 108 replies per model, plus 6 judge calls.
 
 Copilot CLI does not switch models on a rate limit unless `continueOnAutoMode` is set (default `false`), so every reply comes from the requested model.
 
@@ -76,7 +90,7 @@ Latest models only, three tiers per vendor, using the Copilot docs' categories (
 
 Chosen by the maintainer over `claude-fable-5.2` (about twice the cost of Opus, must be enabled in Copilot settings, retains prompts by default) and `gpt-6.2-astra` (four times the cost of Sol; the docs do not say it is stronger). `claude-mythos-*` is not in the Copilot docs.
 
-Cost: each Copilot CLI call sends about 29k input tokens (Copilot's system prompt and tool definitions); on Haiku 5.5 one call was 0.36 AI credits. Estimated upper bounds per full run of 72 prompts, without cache savings: Haiku and Luna about $0.3 each, Terra $2.6, Sonnet and Sol $5 each, Opus $10; about $23 for all six. Manual runs default to all six; pull requests run only the two lightweight models (about $0.6).
+Cost: each Copilot CLI call sends about 29k input tokens (Copilot's system prompt and tool definitions); on Haiku 5.5 one call was 0.36 AI credits. Estimated upper bounds per model run of 108 replies, without cache savings: Haiku and Luna about $0.4 each, Terra $4, Sonnet and Sol $8 each, Opus $16; about $35 for all six, plus well under $1 per model for the judge. Manual runs default to all six; pull requests run only the two lightweight models (about $1).
 
 ### Workflow: `.github/workflows/evals.yml`
 
@@ -93,7 +107,8 @@ The `check` functions, the case list and the runner's pure parts (`agentsFileFor
 
 ## First results
 
-A local run with 1 sample (24 prompts, `claude-haiku-5.5`, 2026-12-06) found no violations in either variant: under Copilot CLI's own system prompt the model already avoids these patterns. The replies show the "with" variant did read `AGENTS.md`. To see an effect, later versions need harder prompts, models that slop more, or more samples.
+- First prompts, 2026-12-06: no violations in either variant on Haiku 5.5 (24 and 72 replies) and GPT-6 Luna (36 replies); see Calibration.
+- Calibrated prompts with the judge, local run, Haiku 5.5, 2 samples (4 replies per cell), judge GPT-6.1 Terra. Replies that break the rule, without → with: forced triads 4 → 1, dramatic setups 3 → 1, aphorisms 3 → 2, `not-x-but-y` 3 → 2 by the judge and 1 → 0 by the pattern, `be-specific` 2 → 0, AI vocabulary 1 → 0, flattery 1 → 0 (pattern and judge agree), em dashes 0 → 0, already good 0 → 0. The direction is consistent; with 4 replies per cell, the size is not yet reliable.
 
 ## Left to the builder
 

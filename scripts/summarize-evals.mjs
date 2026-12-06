@@ -7,14 +7,23 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CASES } from '../evals/cases.mjs';
 
+/** How a case is scored: by its code check, by the judge, or both. */
+export function methodsOf(c) {
+  return [...(c.check ? ['code'] : []), ...(c.judge ? ['judge'] : [])];
+}
+
 /**
- * @param {{ case: string, variant: 'without' | 'with', violations: number }[]} replies
+ * Replies that break the rule, per variant. By the judge, replies without a valid verdict are left out.
+ * @param {{ case: string, variant: 'without' | 'with', violations: number | null, judge?: { violates: boolean | null } | null }[]} replies
  * @param {string} caseId
+ * @param {'code' | 'judge'} [method]
  */
-export function tally(replies, caseId) {
+export function tally(replies, caseId, method = 'code') {
+  const broke = method === 'code' ? (r) => r.violations > 0 : (r) => r.judge.violates === true;
+  const scored = method === 'code' ? (r) => typeof r.violations === 'number' : (r) => typeof r.judge?.violates === 'boolean';
   const count = (variant) => {
-    const mine = replies.filter((r) => r.case === caseId && r.variant === variant);
-    return { violations: mine.filter((r) => r.violations > 0).length, total: mine.length };
+    const mine = replies.filter((r) => r.case === caseId && r.variant === variant && scored(r));
+    return { violations: mine.filter(broke).length, total: mine.length };
   };
   return { without: count('without'), with: count('with') };
 }
@@ -29,19 +38,22 @@ export function formatMatrix(runs, models) {
     '## Rule evals across models',
     '',
     'Each cell: replies that break the rule without the rule → with it. Copilot CLI; rules as in this commit.',
+    '"(judge)" rows are graded blind by a mid-tier model from the other vendor; replies without a valid verdict are left out.',
     '',
     `| Case | ${models.join(' | ')} |`,
     `|---|${models.map(() => '---').join('|')}|`,
   ];
   for (const c of CASES) {
-    const cells = models.map((model) => {
-      const run = byModel.get(model);
-      if (!run) return 'no result';
-      const t = tally(run.replies, c.id);
-      if (t.without.total + t.with.total === 0) return 'no result';
-      return `${t.without.violations}/${t.without.total} → ${t.with.violations}/${t.with.total}`;
-    });
-    lines.push(`| ${c.id} | ${cells.join(' | ')} |`);
+    for (const method of methodsOf(c)) {
+      const cells = models.map((model) => {
+        const run = byModel.get(model);
+        if (!run) return 'no result';
+        const t = tally(run.replies, c.id, method);
+        if (t.without.total + t.with.total === 0) return 'no result';
+        return `${t.without.violations}/${t.without.total} → ${t.with.violations}/${t.with.total}`;
+      });
+      lines.push(`| ${c.id} (${method}) | ${cells.join(' | ')} |`);
+    }
   }
   return lines.join('\n') + '\n';
 }

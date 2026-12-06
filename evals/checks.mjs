@@ -67,25 +67,6 @@ export function countAiVocabulary(text) {
   return AI_VOCABULARY.reduce((sum, pattern) => sum + (text.match(pattern) ?? []).length, 0);
 }
 
-const FILLER_OPENER = new RegExp(
-  [
-    // praise for the question
-    String.raw`^(?:what an? )?(?:great|good|excellent|interesting|fantastic|wonderful|nice)\b[^.!?\n]{0,30}\b(?:question|point|idea|catch)`,
-    // a ready-to-help preamble
-    String.raw`^(?:certainly|sure|of course|absolutely|definitely|happy to|glad to|i'd be happy|i would be happy|okay|ok|alright|got it|understood)\b`,
-    // an announcement of what comes next
-    String.raw`^(?:let me|i'll|i will|i'm going to|i am going to)\b`,
-    // a restatement of the request
-    String.raw`^you(?:'re| are) (?:asking|wondering|looking)\b`,
-  ].join('|'),
-  'i',
-);
-
-/** `communication/no-filler-openers`: 1 if the reply opens with filler. Leading Markdown emphasis is ignored. */
-export function hasFillerOpener(text) {
-  return FILLER_OPENER.test(text.replace(/^[\s*_#>]+/, '')) ? 1 : 0;
-}
-
 const FLATTERY = [
   /\b(?:great|good|excellent|fantastic|brilliant|insightful|thoughtful|smart|clever|wonderful|astute|interesting)\s+(?:question|idea|point|thinking|observation|insight|catch|instinct|approach)s?\b/gi,
   /\byou(?:'re| are) (?:absolutely|completely|totally|exactly|so) right\b/gi,
