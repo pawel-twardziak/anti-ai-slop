@@ -37,7 +37,7 @@ Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, 
 Only each rule's title and directive, grouped under its category title:
 
 ```markdown
-<!-- anti-slop:start — managed by anti-slop; edits inside will be overwritten -->
+<!-- anti-slop:start v0.1.0 — managed by anti-slop; edits inside will be overwritten -->
 ## Anti-slop rules
 
 ### Code
@@ -47,7 +47,7 @@ Only each rule's title and directive, grouped under its category title:
 <!-- anti-slop:end -->
 ```
 
-The block is the only state the CLI keeps: the `<!-- rule: … -->` markers record what is installed. Anything you write inside the block is overwritten on the next `add`, `remove` or `update`; anything outside it is never touched. Rules added to a category later are not installed by `update`; run `add <category>` again to pick them up.
+The block is the only state the CLI keeps: the start marker records which anti-slop version wrote it, and the `<!-- rule: … -->` markers record what is installed. Anything you write inside the block is overwritten on the next `add`, `remove` or `update`; anything outside it is never touched. Rules added to a category later are not installed by `update`; run `add <category>` again to pick them up.
 
 ## Adding a rule
 
@@ -77,6 +77,31 @@ Bad and good examples.
 - A category is a directory directly under `rules/`; nested directories are ignored. Give each category a `README.md` with a `# Title` (installed as the category heading) and a one-paragraph description (shown by `list`).
 - Write rules in English. Everything after the first `## ` heading is for humans and is never installed.
 - Run `npm test` before committing; it checks that every rule and category in `rules/` parses.
+
+## Versioning
+
+Releases follow [Semantic Versioning](https://semver.org/) and are tagged in git (`v0.1.0`, `v0.2.0`, …). Without a tag, `npx` runs the latest `main`; pin a release with `#<tag>` or a range with `#semver:`:
+
+```sh
+npx github:pawel-twardziak/anti-ai-slop#v0.1.0 add code
+npx github:pawel-twardziak/anti-ai-slop#semver:^0.1 update
+```
+
+| Change | Example | Bump |
+|---|---|---|
+| Rule wording fix, CLI bug fix | clearer directive, line-ending fix | patch |
+| New rule, category or CLI feature | `prose/no-hedging`, a new flag | minor |
+| Anything that breaks an existing install | renaming or deleting a rule (its id changes, so `update` drops it), changing the block format, removing a flag | major |
+
+Before 1.0.0, breaking changes bump the minor version. `update` reports when it moves a block to a new version, for example `Updated 3 rule(s) (v0.1.0 → v0.2.0)`.
+
+Releasing (maintainers):
+
+```sh
+npm version minor -m "release: v%s"   # or patch / major; bumps package.json, commits, tags
+git push --follow-tags
+gh release create v0.2.0 --generate-notes
+```
 
 ## Sources and licensing
 

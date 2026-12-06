@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
-import { renderBlock, findBlock, installedIds, replaceBlock, BlockFormatError, START_MARKER, END_MARKER } from '../lib/block.mjs';
+import { renderBlock, findBlock, installedIds, installedVersion, replaceBlock, startMarker, BlockFormatError, START_MARKER, END_MARKER } from '../lib/block.mjs';
+import { VERSION } from '../lib/version.mjs';
 
 const catalog = loadCatalog(fileURLToPath(new URL('./fixtures/rules/', import.meta.url)));
 const FULL = [
@@ -27,8 +28,9 @@ const FULL = [
   END_MARKER,
 ].join('\n');
 
-test('markers are the exact strings from the spec', () => {
-  assert.equal(START_MARKER, '<!-- anti-slop:start — managed by anti-slop; edits inside will be overwritten -->');
+test('markers are the exact strings from the spec, with the package version', () => {
+  assert.equal(startMarker('1.2.3'), '<!-- anti-slop:start v1.2.3 — managed by anti-slop; edits inside will be overwritten -->');
+  assert.equal(START_MARKER, startMarker(VERSION));
   assert.equal(END_MARKER, '<!-- anti-slop:end -->');
 });
 
@@ -109,3 +111,18 @@ test('a directive that starts with a list renders below the title', () => {
     [START_MARKER, '## Anti-slop rules', '', '### C', '', '<!-- rule: c/list -->',
      '- **List rule.**', '  - one', '  - two', END_MARKER].join('\n'));
 });
+
+test('VERSION comes from package.json', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(VERSION, pkg.version);
+});
+
+test('installedVersion reads the version from the start marker', () => {
+  assert.equal(installedVersion(`# A\n\n${renderBlock(['alpha/one'], catalog, '0.9.1')}\n`), '0.9.1');
+  assert.equal(installedVersion('# A\n'), null);
+  const legacy = '<!-- anti-slop:start — managed by anti-slop; edits inside will be overwritten -->\n<!-- anti-slop:end -->\n';
+  assert.equal(installedVersion(legacy), null);
+  assert.equal(findBlock(legacy).start, 0, 'a block without a version is still found');
+});
+

@@ -107,7 +107,7 @@ Run straight from the repository: `npx github:pawel-twardziak/anti-ai-slop <comm
 ## 8. The managed block
 
 ```markdown
-<!-- anti-slop:start — managed by anti-slop; edits inside will be overwritten -->
+<!-- anti-slop:start v0.1.0 — managed by anti-slop; edits inside will be overwritten -->
 ## Anti-slop rules
 
 ### Code
@@ -122,7 +122,7 @@ Run straight from the repository: `npx github:pawel-twardziak/anti-ai-slop <comm
 <!-- anti-slop:end -->
 ```
 
-- The block is the only state: installed rules = its `<!-- rule: … -->` markers. No separate manifest.
+- The block is the only state: installed rules = its `<!-- rule: … -->` markers; the start marker records the anti-slop version that wrote it (`v` + `package.json` version), and `update` reports a version change. Blocks without a version are still recognized. No separate manifest.
 - Categories in alphabetical order of slug; rules within a category in alphabetical order of id. A category heading appears only if at least one of its rules is installed.
 - A multi-line directive becomes one list item: continuation lines are indented by two spaces, so the list stays valid Markdown. A directive that opens with a list, heading, quote, code fence or table starts on the line below the bold title.
 - A new block is appended at the end of the file after a blank line; an existing block is replaced in place.

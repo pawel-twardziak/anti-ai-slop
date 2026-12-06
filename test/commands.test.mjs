@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
 import { renderBlock, installedIds } from '../lib/block.mjs';
+import { VERSION } from '../lib/version.mjs';
 import { add, remove, update, resolveTargets, formatList, UnknownTargetError } from '../lib/commands.mjs';
 
 const catalog = loadCatalog(fileURLToPath(new URL('./fixtures/rules/', import.meta.url)));
@@ -75,4 +76,11 @@ test('mixed line endings outside the block are kept byte-for-byte', () => {
 test('resolveTargets accepts the rules/ path shown on GitHub', () => {
   assert.deepEqual(resolveTargets(['rules/alpha/one.md', 'rules\\beta', 'rules/alpha/'], catalog),
     ['alpha/one', 'alpha/two', 'beta/three']);
+});
+
+test('update reports the version change', () => {
+  const old = add('', ['alpha/one'], { all: false }, catalog).text.replace(`v${VERSION} `, 'v0.0.1 ');
+  const r = update(old, catalog);
+  assert.deepEqual(r.messages, [`Updated 1 rule(s) (v0.0.1 → v${VERSION})`]);
+  assert.ok(r.text.includes(`<!-- anti-slop:start v${VERSION} `));
 });
