@@ -78,6 +78,17 @@ Bad and good examples.
 - Write rules in English. Everything after the first `## ` heading is for humans and is never installed.
 - Run `npm test` before committing; it checks that every rule and category in `rules/` parses.
 
+## Maintainer skills
+
+Two agent skills help maintain the catalog. They ship in `.agents/skills/` (Codex, GitHub Copilot, Grok Build) with an identical copy in `.claude/skills/` (Claude Code); `npm test` fails if the copies differ, so edit `.agents/skills/` and copy the file over.
+
+| Skill | Use it to |
+|---|---|
+| `add-rules` | Turn any source (pasted text, a URL, a file, another repository, a book) into rule files, with sources recorded and duplicates or conflicts with existing rules reported instead of added. |
+| `audit-rules` | Check the whole catalog, or a few new rules, for contradictions, duplicates, overlaps and misplaced rules, with a fix and its versioning cost for each finding. |
+
+Both read the catalog through `node scripts/dump-rules.mjs`, which prints every rule's id, title and installed directive. The skills are for working on this repository; they are not installed into users' projects.
+
 ## Versioning
 
 Releases follow [Semantic Versioning](https://semver.org/) and are tagged in git (`v0.1.0`, `v0.2.0`, …). Without a tag, `npx` runs the latest `main`; pin a release with `#<tag>` or a range with `#semver:`:
