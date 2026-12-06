@@ -304,7 +304,8 @@ test('update also carries rules over; ids missing from the catalog are skipped',
   const cwd = tmp();
   await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
   put(cwd, 'CLAUDE.md', renderBlock(['alpha/two'], catalog).replace('<!-- rule: alpha/two -->', '<!-- rule: alpha/two -->\n<!-- rule: gone/x -->') + '\n');
-  await run(['update', '--output-style', 'project'], { cwd });
+  const r = await run(['update', '--output-style', 'project'], { cwd });
   assert.deepEqual(installedIds(read(cwd, STYLE)), ['alpha/one', 'alpha/two']);
   assert.equal(read(cwd, 'CLAUDE.md'), '');
+  assert.deepEqual(r.out.filter((l) => l.includes('gone/x')), ['No longer available, removed: gone/x']);
 });

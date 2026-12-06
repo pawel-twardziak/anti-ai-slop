@@ -49,3 +49,10 @@ test('readFrontmatter strips one pair of matching quotes from name', () => {
   assert.equal(readFrontmatter("---\nname: 'Mine'\n---\n").name, 'Mine');
   assert.equal(readFrontmatter('---\nname: "Mine\'\n---\n').name, '"Mine\'');
 });
+
+test('resolveScope lists each instruction file once when config and project coincide', () => {
+  const same = resolveScope('user', { cwd: '/h', homedir: '/h', env: {} });
+  assert.deepEqual(same.instructionFiles.map((f) => f.label), ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md']);
+  const cfg = resolveScope('user', { cwd: '/w', homedir: '/h', env: { CLAUDE_CONFIG_DIR: join('/w', '.claude') } });
+  assert.equal(new Set(cfg.instructionFiles.map((f) => f.path)).size, cfg.instructionFiles.length);
+});
