@@ -1,3 +1,3 @@
 # Communication principles
 
-How an agent talks to the user: wording, tone and length.
+How an agent replies to the user in a conversation: tone, length, and how a reply starts and ends.

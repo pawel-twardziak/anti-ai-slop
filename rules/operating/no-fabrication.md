@@ -1,6 +1,6 @@
 # No fabrication
 
-Do not fabricate facts, data, sources, or results.
+Do not fabricate facts, data, or sources.
 
 ## Sources
 
