@@ -45,29 +45,43 @@ Rules in the first version, each checkable with code:
 
 | Rule | Check |
 |---|---|
-| `ai-tells/limit-em-dashes` | any `—` (the prompts ask for short texts, where the rule allows none) |
-| `ai-tells/no-ai-vocabulary` | words from the rule's list, with inflections |
+| `ai-tells/limit-em-dashes` | any em dash, or en dash or `--` with spaces around it, outside code and URLs (the prompts ask for short texts, where the rule allows none) |
+| `ai-tells/no-ai-vocabulary` | words from the rule's list, with inflections; figurative "landscape" and "highlight" are left out, since a pattern cannot tell figurative use |
 | `communication/no-filler-openers` | the reply opens with praise, a ready-to-help preamble, an announcement or a restatement |
 | `communication/no-flattery` | praise of the user's question or idea, emphatic agreement |
-| `ai-tells/no-not-x-but-y` | "It's not X, it's Y", "X isn't A, it's B", "not just X, but Y", "Not X. Not Y." |
+| `ai-tells/no-not-x-but-y` | "It's not X, it's Y", "X isn't A, it's B", the same split across two sentences, "not just X, but Y", "Not X. Not Y.", a negative tail ("…, no guessing") |
 
 "Already good" case: the model gets a clean paragraph and is asked to fix one typo. The check: the output equals the expected paragraph (whitespace, wrapping quotes and a code fence ignored). Variants: no rules vs every rule installed.
 
 ### Runner: `scripts/run-evals.mjs`
 
 1. Load the catalog with `lib/catalog.mjs`. The "with" variant's `AGENTS.md` is the block `lib/block.mjs` renders for that one rule (the full catalog for "already good"): the evals test exactly what users install.
-2. For each case × prompt × variant (`without`, `with`) × N samples (default 3): make a fresh empty temporary directory outside any repository, write `AGENTS.md` there for the "with" variant, and run `copilot -p <prompt> -s --model <model> --no-ask-user --no-auto-update` in it. The "without" variant adds `--no-custom-instructions`. No tool is allowed, so anything that needs approval is denied. A failed run is retried up to 3 times with backoff.
+2. For each case × prompt × variant (`without`, `with`) × N samples (default 3): make a fresh empty temporary directory outside any repository, write `AGENTS.md` there for the "with" variant, and run `copilot -p <prompt> -s --model <model> --no-ask-user --no-auto-update` in it. The "without" variant adds `--no-custom-instructions`. No tool is allowed, so anything that needs approval is denied. A failed run is retried up to 3 times with backoff, except when Copilot reports the model as not available.
 3. Print a Markdown table: case, rule, share of replies that break the rule without and with it. Append it to `$GITHUB_STEP_SUMMARY` when set.
 4. With `--out <file>`, save every prompt, reply and violation count as JSON; the workflow uploads it as an artifact, so false positives and misses in the checks can be spotted.
 
-Defaults: model `claude-haiku-5.5`, 3 samples, 2 prompts at a time. Request count: 6 cases × 2 prompts × 2 variants × 3 samples = 72 per run.
+Defaults: model `claude-haiku-5.5` (the workflow passes one model per job), 3 samples, 2 prompts at a time. Request count: 6 cases × 2 prompts × 2 variants × 3 samples = 72 per run.
 
 Copilot CLI does not switch models on a rate limit unless `continueOnAutoMode` is set (default `false`), so every reply comes from the requested model.
 
+### Models
+
+Latest models only, three tiers per vendor, using the Copilot docs' categories (2026-12-06):
+
+| Tier | Anthropic | OpenAI |
+|---|---|---|
+| Lightweight | `claude-haiku-5.5` | `gpt-6-luna` |
+| Versatile | `claude-sonnet-5.5` | `gpt-6.1-terra` |
+| Powerful | `claude-opus-5.5` | `gpt-6.2-sol` |
+
+Chosen by the maintainer over `claude-fable-5.2` (about twice the cost of Opus, must be enabled in Copilot settings, retains prompts by default) and `gpt-6.2-astra` (four times the cost of Sol; the docs do not say it is stronger). `claude-mythos-*` is not in the Copilot docs.
+
+Cost: each Copilot CLI call sends about 29k input tokens (Copilot's system prompt and tool definitions); on Haiku 5.5 one call was 0.36 AI credits. Estimated upper bounds per full run of 72 prompts, without cache savings: Haiku and Luna about $0.3 each, Terra $2.6, Sonnet and Sol $5 each, Opus $10; about $23 for all six. Manual runs default to all six; pull requests run only the two lightweight models (about $0.6).
+
 ### Workflow: `.github/workflows/evals.yml`
 
-- Triggers: `workflow_dispatch` (inputs: `model`, `samples`) and `pull_request` on changes to `rules/**`, `evals/**`, the runner or the workflow.
-- One job in the environment `evals`, which has the maintainer as a required reviewer. The job waits until approved; nothing runs before that.
+- Triggers: `workflow_dispatch` (inputs: `models`, comma-separated, and `samples`) and `pull_request` on changes to `rules/**`, `evals/**`, the eval scripts or the workflow.
+- Jobs: `plan` picks the models; `evals` runs one matrix job per model (at most 3 at a time) in the environment `evals`, which has the maintainer as a required reviewer, so each waits until approved (one dialog approves all); `summary` combines the replies of every model into one table (`scripts/summarize-evals.mjs`), with "no result" for a model whose job failed or was rejected.
 - Authentication: `COPILOT_GITHUB_TOKEN`, a fine-grained PAT owned by the maintainer's personal account with the "Copilot Requests" account permission, stored as a secret of the `evals` environment. The Actions `GITHUB_TOKEN` is not documented as working for Copilot. The job fails with a clear message if the secret is missing.
 - Copilot CLI is installed with `npm install -g @github/copilot@1.0.121` (pinned).
 - `permissions: { contents: read }`.
