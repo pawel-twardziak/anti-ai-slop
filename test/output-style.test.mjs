@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -163,4 +163,24 @@ test('remove --output-style is not implemented yet', async () => {
   const r = await run(['remove', 'alpha/one', '--output-style', 'project']);
   assert.equal(r.code, 1);
   assert.deepEqual(r.err, ['error: remove --output-style is not implemented yet']);
+});
+
+test('a stale previous-style line is cleared when the write layer has no outputStyle', async () => {
+  const cwd = tmp();
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  assert.equal(previousOutputStyle(read(cwd, '.claude/output-styles/anti-slop.md')), 'Concise');
+  rmSync(join(cwd, '.claude/settings.json'));
+  await run(['add', 'alpha/two', '--output-style', 'project', '--yes'], { cwd });
+  assert.equal(previousOutputStyle(read(cwd, '.claude/output-styles/anti-slop.md')), null);
+});
+
+test('list and update without a block ignore invalid settings files', async () => {
+  const cwd = tmp();
+  put(cwd, '.claude/settings.json', '{');
+  const l = await run(['list', '--output-style', 'project'], { cwd });
+  assert.equal(l.code, 0);
+  const u = await run(['update', '--output-style', 'project'], { cwd });
+  assert.equal(u.code, 0);
+  assert.deepEqual(u.out, ['No anti-slop block found']);
 });
