@@ -24,6 +24,16 @@ test('CRLF frontmatter is detected', () => {
   assert.equal(readFrontmatter('---\nname: A\nno end').present, false);
 });
 
+test('isEmptyStyle agrees with the frontmatter parser', () => {
+  assert.equal(isEmptyStyle('---\n---\nmy note\n---\n'), false);
+  assert.equal(isEmptyStyle('---\n---\n'), true);
+  assert.equal(isEmptyStyle(FRONTMATTER + '\r\n'), true);
+  assert.equal(isEmptyStyle(FRONTMATTER.replace(/\n/g, '\r\n') + '\r\n'), true);
+  assert.equal(isEmptyStyle(' \n\t\n'), true);
+  assert.equal(isEmptyStyle('some text\n'), false);
+  assert.equal(isEmptyStyle(FRONTMATTER + '\n---\n'), false);
+});
+
 test('isEmptyStyle', () => {
   assert.ok(isEmptyStyle(FRONTMATTER + '\n\n'));
   assert.ok(!isEmptyStyle(FRONTMATTER + 'my note\n'));

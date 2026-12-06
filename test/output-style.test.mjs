@@ -161,10 +161,97 @@ test('a failed settings write reports the style as installed but not enabled', a
   assert.ok(err.some((l) => l.startsWith('error: ') && l.endsWith('The style is installed in .claude/output-styles/anti-slop.md but not enabled.')));
 });
 
-test('remove --output-style is not implemented yet', async () => {
-  const r = await run(['remove', 'alpha/one', '--output-style', 'project']);
-  assert.equal(r.code, 1);
-  assert.deepEqual(r.err, ['error: remove --output-style is not implemented yet']);
+test('remove --all restores the recorded style and deletes the file', async () => {
+  const cwd = tmp();
+  put(cwd, '.claude/settings.json', '{\n  "outputStyle": "Concise"\n}\n');
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.ok(!existsSync(join(cwd, STYLE)));
+  assert.equal(read(cwd, '.claude/settings.json'), '{\n  "outputStyle": "Concise"\n}\n');
+  assert.deepEqual(r.out, ['Removed alpha/one', 'Deleted .claude/output-styles/anti-slop.md', 'Wrote .claude/settings.json']);
+});
+
+test('remove deletes the key when nothing was recorded', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.equal(read(cwd, '.claude/settings.json'), '{}\n');
+  assert.ok(!existsSync(join(cwd, STYLE)));
+});
+
+test('remove leaves a style the user changed since', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Learning"}');
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.equal(read(cwd, '.claude/settings.json'), '{"outputStyle":"Learning"}');
+  assert.ok(!existsSync(join(cwd, STYLE)));
+  assert.ok(!r.out.includes('Wrote .claude/settings.json'));
+});
+
+test('remove of some rules keeps settings', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha', '--output-style', 'project', '--yes'], { cwd });
+  const before = read(cwd, '.claude/settings.json');
+  const r = await run(['remove', 'alpha/one', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.equal(read(cwd, '.claude/settings.json'), before);
+  assert.equal(JSON.parse(before).outputStyle, 'Anti-slop');
+  assert.ok(existsSync(join(cwd, STYLE)));
+  assert.ok(!installedIds(read(cwd, STYLE)).includes('alpha/one'));
+  assert.ok(installedIds(read(cwd, STYLE)).length > 0);
+});
+
+test('user text outside the block keeps the file', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  put(cwd, STYLE, read(cwd, STYLE) + 'my note\n');
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  const style = read(cwd, STYLE);
+  assert.match(style, /my note/);
+  assert.ok(!style.includes('anti-slop:start') && installedIds(style).length === 0);
+  assert.ok(!r.out.some((l) => l.startsWith('Deleted')));
+  assert.ok(r.out.includes('Wrote .claude/output-styles/anti-slop.md'));
+  assert.equal(JSON.parse(read(cwd, '.claude/settings.json')).outputStyle, undefined);
+});
+
+test('remove without a style file changes nothing', async () => {
+  const r = await run(['remove', '--all', '--output-style', 'project']);
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.out, ['No anti-slop block found']);
+  assert.deepEqual(r.asked, []);
+  assert.ok(!existsSync(join(r.cwd, '.claude')));
+});
+
+test('remove with invalid write-layer settings warns and still removes the rules', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  put(cwd, '.claude/settings.json', '{');
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.ok(r.err.includes('warning: .claude/settings.json is not valid JSON; outputStyle was not restored'));
+  assert.ok(!existsSync(join(cwd, STYLE)));
+  assert.equal(read(cwd, '.claude/settings.json'), '{');
+});
+
+test('remove does not touch CLAUDE.md or AGENTS.md and ignores other layers', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  put(cwd, 'CLAUDE.md', 'keep me\n');
+  put(cwd, '.claude/settings.local.json', '{');
+  const r = await run(['remove', '--all', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.ok(!r.err.some((l) => l.includes('JSON')));
+  assert.equal(read(cwd, 'CLAUDE.md'), 'keep me\n');
 });
 
 test('a stale previous-style line is cleared when the write layer has no outputStyle', async () => {
