@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { FRONTMATTER, STYLE_NAME, readFrontmatter, ensureFrontmatter, styleName, isEmptyStyle, resolveScope } from '../lib/style-file.mjs';
+
+test('ensureFrontmatter creates, prepends and keeps', () => {
+  assert.equal(STYLE_NAME, 'Anti-slop');
+  assert.equal(ensureFrontmatter(null), FRONTMATTER);
+  assert.equal(ensureFrontmatter('  \n'), FRONTMATTER);
+  assert.equal(ensureFrontmatter('body\n'), FRONTMATTER + '\nbody\n');
+  const custom = '---\nname: Mine\n---\nx\n';
+  assert.equal(ensureFrontmatter(custom), custom);
+});
+
+test('ensureFrontmatter keeps CRLF line endings', () => {
+  assert.equal(ensureFrontmatter('body\r\n'), FRONTMATTER.replace(/\n/g, '\r\n') + '\r\nbody\r\n');
+});
+
+test('CRLF frontmatter is detected', () => {
+  assert.deepEqual(readFrontmatter('---\r\nname: Mine\r\nkeep-coding-instructions: true\r\n---\r\n'), { present: true, name: 'Mine', keepCodingInstructions: true });
+  assert.equal(styleName('---\ndescription: x\n---\n'), 'anti-slop');
+  assert.equal(readFrontmatter('no fm').present, false);
+  assert.deepEqual(readFrontmatter('\uFEFF---\nname: A\nkeep-coding-instructions: false\n---\n'), { present: true, name: 'A', keepCodingInstructions: false });
+  assert.equal(readFrontmatter('---\nname: A\nno end').present, false);
+});
+
+test('isEmptyStyle', () => {
+  assert.ok(isEmptyStyle(FRONTMATTER + '\n\n'));
+  assert.ok(!isEmptyStyle(FRONTMATTER + 'my note\n'));
+});
+
+test('resolveScope paths and labels', () => {
+  const p = resolveScope('project', { cwd: '/w', homedir: '/h', env: {} });
+  assert.equal(p.styleLabel, '.claude/output-styles/anti-slop.md');
+  assert.deepEqual(p.settings.map((s) => s.label), ['.claude/settings.local.json', '.claude/settings.json', '~/.claude/settings.json']);
+  assert.equal(p.writeIndex, 1);
+  assert.deepEqual(p.instructionFiles.map((f) => f.kind), ['claude', 'claude', 'agents']);
+  const u = resolveScope('user', { cwd: '/w', homedir: '/h', env: {} });
+  assert.equal(u.styleLabel, '~/.claude/output-styles/anti-slop.md');
+  assert.equal(u.writeIndex, 2);
+  assert.deepEqual(u.instructionFiles.map((f) => f.label), ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md', '~/.claude/CLAUDE.md']);
+  const c = resolveScope('user', { cwd: '/w', homedir: '/h', env: { CLAUDE_CONFIG_DIR: '/c' } });
+  assert.equal(c.stylePath, join('/c', 'output-styles', 'anti-slop.md'));
+  assert.equal(c.settings[2].path, join('/c', 'settings.json'));
+});
