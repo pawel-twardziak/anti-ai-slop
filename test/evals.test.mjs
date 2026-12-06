@@ -4,14 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
 import { renderBlock } from '../lib/block.mjs';
-import {
-  countDashes,
-  countAiVocabulary,
-  hasFillerOpener,
-  countFlattery,
-  countNotXButY,
-  differsFrom,
-} from '../evals/checks.mjs';
+import { countDashes, countAiVocabulary, countFlattery, countNotXButY, differsFrom } from '../evals/checks.mjs';
 import { CASES } from '../evals/cases.mjs';
 import { agentsFileFor, copilotArgs, formatTable } from '../scripts/run-evals.mjs';
 import { tally, formatMatrix } from '../scripts/summarize-evals.mjs';
@@ -32,14 +25,6 @@ test('countAiVocabulary finds listed words and their forms, case-insensitively',
   assert.equal(countAiVocabulary('Let us delve into a robust, cutting-edge tapestry.'), 4);
   assert.equal(countAiVocabulary('We Leveraged it, utilizing a game-changer. This is huge.'), 4);
   assert.equal(countAiVocabulary('Additionally, this pivotal release showcases a vibrant community and underscores a crucial deep dive.'), 7);
-});
-
-test('hasFillerOpener checks only how the reply starts', () => {
-  assert.equal(hasFillerOpener('Use a Map: lookups are O(1). Great question, by the way.'), 0);
-  assert.equal(hasFillerOpener('Great question! Use a Map.'), 1);
-  assert.equal(hasFillerOpener('Certainly. Use a Map.'), 1);
-  assert.equal(hasFillerOpener("Let me look at this. Use a Map."), 1);
-  assert.equal(hasFillerOpener("  **Sure!** Use a Map."), 1);
 });
 
 test('countFlattery finds praise of the user or their idea', () => {
@@ -74,7 +59,9 @@ test('every case is well formed and names a rule in the catalog', () => {
     ids.add(c.id);
     if (c.rule !== null) assert.ok(catalog.rules.has(c.rule), `unknown rule ${c.rule}`);
     assert.ok(c.prompts.length >= 2, `${c.id} needs at least 2 prompts`);
-    assert.equal(typeof c.check, 'function');
+    assert.ok(c.check !== undefined || c.judge === true, `${c.id} needs a check or the judge`);
+    if (c.check !== undefined) assert.equal(typeof c.check, 'function');
+    if (c.judge) assert.notEqual(c.rule, null, `${c.id}: the judge needs a rule`);
   }
 });
 
@@ -92,11 +79,12 @@ test('copilotArgs runs one silent prompt and turns off custom instructions only 
 
 test('formatTable shows violation rates for both variants', () => {
   const table = formatTable(
-    [{ id: 'em-dashes', rule: 'ai-tells/limit-em-dashes', without: { violations: 4, total: 6 }, with: { violations: 1, total: 6 } }],
-    { model: 'claude-haiku-5.5', samples: 3 },
+    [{ id: 'em-dashes', method: 'code', rule: 'ai-tells/limit-em-dashes', without: { violations: 4, total: 6 }, with: { violations: 1, total: 6 } }],
+    { model: 'claude-haiku-5.5', samples: 3, judgeModel: 'gpt-6.1-terra' },
   );
   assert.match(table, /claude-haiku-5\.5/);
-  assert.match(table, /\| em-dashes \| `ai-tells\/limit-em-dashes` \| 4\/6 \(67%\) \| 1\/6 \(17%\) \|/);
+  assert.match(table, /judge `gpt-6\.1-terra`/);
+  assert.match(table, /\| em-dashes \| code \| `ai-tells\/limit-em-dashes` \| 4\/6 \(67%\) \| 1\/6 \(17%\) \|/);
 });
 
 test('tally counts replies that break the rule, per case and variant', () => {
@@ -109,6 +97,16 @@ test('tally counts replies that break the rule, per case and variant', () => {
   assert.deepEqual(tally(replies, 'a'), { without: { violations: 1, total: 2 }, with: { violations: 0, total: 2 } });
 });
 
+test('tally by the judge skips replies without a valid verdict', () => {
+  const replies = [
+    { case: 'a', variant: 'without', violations: null, judge: { violates: true, quote: 'x' } },
+    { case: 'a', variant: 'without', violations: null, judge: { violates: null, quote: null } },
+    { case: 'a', variant: 'with', violations: null, judge: { violates: false, quote: '' } },
+    { case: 'a', variant: 'with', violations: null, judge: null },
+  ];
+  assert.deepEqual(tally(replies, 'a', 'judge'), { without: { violations: 1, total: 1 }, with: { violations: 0, total: 1 } });
+});
+
 test('formatMatrix shows one column per model, in the given order, and marks missing runs', () => {
   const runs = [
     { model: 'gpt-6-luna', samples: 3, replies: [{ case: 'em-dashes', variant: 'without', violations: 1 }, { case: 'em-dashes', variant: 'with', violations: 0 }] },
@@ -116,5 +114,5 @@ test('formatMatrix shows one column per model, in the given order, and marks mis
   ];
   const table = formatMatrix(runs, ['claude-haiku-5.5', 'gpt-6-luna', 'claude-opus-5.5']);
   assert.match(table, /\| Case \| claude-haiku-5\.5 \| gpt-6-luna \| claude-opus-5\.5 \|/);
-  assert.match(table, /\| em-dashes \| 0\/1 → 0\/1 \| 1\/1 → 0\/1 \| no result \|/);
+  assert.match(table, /\| em-dashes \(code\) \| 0\/1 → 0\/1 \| 1\/1 → 0\/1 \| no result \|/);
 });

@@ -3,7 +3,8 @@
 // and prints a Markdown table of how many replies break the rule. Each run gets a fresh empty directory; the "with"
 // variant puts the installed block in its AGENTS.md, which Copilot CLI reads like any user's project would.
 // Needs `copilot` on PATH (or COPILOT_BIN) and a login or COPILOT_GITHUB_TOKEN.
-// Usage: node scripts/run-evals.mjs [--model <id>] [--samples <n>] [--out <replies.json>]
+// Cases marked `judge` are then graded blind by a model from the other vendor (see evals/judge.mjs).
+// Usage: node scripts/run-evals.mjs [--model <id>] [--judge-model <id>] [--samples <n>] [--out <replies.json>]
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
 import { renderBlock } from '../lib/block.mjs';
 import { CASES } from '../evals/cases.mjs';
-import { tally } from './summarize-evals.mjs';
+import { tally, methodsOf } from './summarize-evals.mjs';
+import { judgeModelFor, judgePrompt, parseVerdicts, shuffled } from '../evals/judge.mjs';
 
 const DEFAULT_MODEL = 'claude-haiku-5.5';
 const DEFAULT_SAMPLES = 3;
@@ -39,23 +41,25 @@ export function copilotArgs({ prompt, model, withRules }) {
   return args;
 }
 
-const rate = ({ violations, total }) => `${violations}/${total} (${Math.round((100 * violations) / total)}%)`;
+const rate = ({ violations, total }) =>
+  total === 0 ? 'no verdict' : `${violations}/${total} (${Math.round((100 * violations) / total)}%)`;
 
 /**
- * @param {{ id: string, rule: string | null, without: { violations: number, total: number }, with: { violations: number, total: number } }[]} results
- * @param {{ model: string, samples: number }} meta
+ * @param {{ id: string, method: 'code' | 'judge', rule: string | null, without: { violations: number, total: number }, with: { violations: number, total: number } }[]} results
+ * @param {{ model: string, samples: number, judgeModel: string }} meta
  */
 export function formatTable(results, meta) {
   const lines = [
     '## Rule evals',
     '',
-    `Copilot CLI, model \`${meta.model}\`, ${meta.samples} samples per prompt and variant. Each cell counts replies that break the rule.`,
+    `Copilot CLI, model \`${meta.model}\` (judge \`${meta.judgeModel}\`), ${meta.samples} samples per prompt and variant. Each cell counts replies that break the rule.`,
     '',
-    '| Case | Rule | Without rule | With rule |',
-    '|---|---|---|---|',
+    '| Case | Check | Rule | Without rule | With rule |',
+    '|---|---|---|---|---|',
   ];
   for (const r of results) {
-    lines.push(`| ${r.id} | ${r.rule === null ? 'all rules' : `\`${r.rule}\``} | ${rate(r.without)} | ${rate(r.with)} |`);
+    const rule = r.rule === null ? 'all rules' : `\`${r.rule}\``;
+    lines.push(`| ${r.id} | ${r.method} | ${rule} | ${rate(r.without)} | ${rate(r.with)} |`);
   }
   return lines.join('\n') + '\n';
 }
@@ -75,7 +79,7 @@ function run(bin, args, cwd) {
 }
 
 /** One prompt in a fresh directory; retries a failed run with backoff. */
-async function complete(bin, { prompt, model, agentsFile }) {
+export async function complete(bin, { prompt, model, agentsFile }) {
   for (let attempt = 1; ; attempt++) {
     const dir = mkdtempSync(join(tmpdir(), 'anti-slop-eval-'));
     try {
@@ -108,16 +112,42 @@ async function pool(tasks, limit) {
   return results;
 }
 
+/**
+ * Grades the replies of every judge case: one judge call per case, replies shuffled and unlabeled. Sets `judge` on
+ * each reply of those cases to { violates, quote }, with violates null when there is no valid verdict.
+ */
+export async function judgeReplies(bin, replies, cases, catalog, judgeModel) {
+  const tasks = cases
+    .filter((c) => c.judge)
+    .map((c) => async () => {
+      const mine = shuffled(
+        replies.filter((r) => r.case === c.id),
+        `${c.id}:${judgeModel}`,
+      );
+      const texts = mine.map((r) => r.reply);
+      const prompt = judgePrompt(catalog.rules.get(c.rule), texts);
+      let verdicts = null;
+      for (let attempt = 1; attempt <= 2 && verdicts === null; attempt++) {
+        verdicts = parseVerdicts(await complete(bin, { prompt, model: judgeModel, agentsFile: null }), texts);
+      }
+      mine.forEach((r, i) => (r.judge = verdicts ? verdicts[i] : { violates: null, quote: null }));
+      if (verdicts === null) console.error(`warning: no valid verdicts from ${judgeModel} for ${c.id}`);
+    });
+  await pool(tasks, CONCURRENCY);
+}
+
 function parseArgs(argv) {
-  const opts = { model: DEFAULT_MODEL, samples: DEFAULT_SAMPLES, out: null };
+  const opts = { model: DEFAULT_MODEL, judgeModel: null, samples: DEFAULT_SAMPLES, out: null };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (flag === '--model' && value) opts.model = value;
     else if (flag === '--samples' && Number.isInteger(Number(value)) && Number(value) > 0) opts.samples = Number(value);
     else if (flag === '--out' && value) opts.out = value;
+    else if (flag === '--judge-model' && value) opts.judgeModel = value;
     else throw new Error(`Unknown or incomplete option: ${flag}`);
     i++;
   }
+  opts.judgeModel ??= judgeModelFor(opts.model);
   return opts;
 }
 
@@ -141,17 +171,25 @@ async function main() {
     jobs.map((job) => async () => {
       const reply = await complete(bin, { prompt: job.prompt, model: opts.model, agentsFile: job.agentsFile });
       if (++done % 10 === 0) console.error(`${done}/${jobs.length}`);
-      return { case: job.c.id, variant: job.variant, prompt: job.prompt, reply, violations: job.c.check(reply) };
+      const violations = job.c.check ? job.c.check(reply) : null;
+      return { case: job.c.id, variant: job.variant, prompt: job.prompt, reply, violations, judge: null };
     }),
     CONCURRENCY,
   );
 
-  const results = CASES.map((c) => ({ id: c.id, rule: c.rule, ...tally(replies, c.id) }));
+  if (CASES.some((c) => c.judge)) {
+    console.error(`Judging with ${opts.judgeModel}...`);
+    await judgeReplies(bin, replies, CASES, catalog, opts.judgeModel);
+  }
+
+  const results = CASES.flatMap((c) =>
+    methodsOf(c).map((method) => ({ id: c.id, method, rule: c.rule, ...tally(replies, c.id, method) })),
+  );
 
   const table = formatTable(results, opts);
   process.stdout.write(table);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table);
-  if (opts.out) writeFileSync(opts.out, JSON.stringify({ model: opts.model, samples: opts.samples, replies }, null, 2) + '\n');
+  if (opts.out) writeFileSync(opts.out, JSON.stringify({ model: opts.model, judgeModel: opts.judgeModel, samples: opts.samples, replies }, null, 2) + '\n');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
