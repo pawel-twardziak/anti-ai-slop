@@ -1,13 +1,13 @@
 name: Evals
 
-# Every run waits for a maintainer's approval: the job uses the "evals" environment,
-# which has required reviewers. Nothing reaches Copilot before someone approves the run.
+# Every model's job waits for a maintainer's approval: it uses the "evals" environment, which has required
+# reviewers (one "Review deployments" dialog approves all of them). Nothing reaches Copilot before that.
 on:
   workflow_dispatch:
     inputs:
-      model:
-        description: Copilot CLI model id
-        default: claude-haiku-5.5
+      models:
+        description: Copilot CLI model ids, comma-separated
+        default: claude-haiku-5.5,claude-sonnet-5.5,claude-opus-5.5,gpt-6-luna,gpt-6.1-terra,gpt-6.2-sol
       samples:
         description: Samples per prompt and variant
         default: '3'
@@ -16,6 +16,7 @@ on:
       - 'rules/**'
       - 'evals/**'
       - 'scripts/run-evals.mjs'
+      - 'scripts/summarize-evals.mjs'
       - '.github/workflows/evals.yml'
 
 permissions:
@@ -26,9 +27,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.models.outputs.list }}
+      matrix: ${{ steps.models.outputs.matrix }}
+    steps:
+      - id: models
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODELS: ${{ inputs.models }}
+        # Pull requests get the two lightweight models only; the full set is for manual runs.
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then list="$INPUT_MODELS"; else list="claude-haiku-5.5,gpt-6-luna"; fi
+          list=$(echo "$list" | tr -d ' ')
+          if ! echo "$list" | grep -Eq '^[a-z0-9.-]+(,[a-z0-9.-]+)*$'; then
+            echo "::error::Model ids must be comma-separated and contain only a-z, 0-9, '.' and '-': $list"
+            exit 1
+          fi
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          echo "matrix=[\"${list//,/\",\"}\"]" >> "$GITHUB_OUTPUT"
+
   evals:
+    needs: plan
+    name: evals (${{ matrix.model }})
     runs-on: ubuntu-latest
     environment: evals
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        model: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       # A fine-grained PAT of the maintainer with the "Copilot Requests" account permission, stored in the evals environment.
       COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
@@ -46,12 +75,33 @@ jobs:
       - run: npm install -g @github/copilot@1.0.121
       - name: Run evals
         env:
-          MODEL: ${{ inputs.model || 'claude-haiku-5.5' }}
+          MODEL: ${{ matrix.model }}
           SAMPLES: ${{ inputs.samples || '3' }}
         run: node scripts/run-evals.mjs --model "$MODEL" --samples "$SAMPLES" --out replies.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: eval-replies
+          name: eval-replies-${{ matrix.model }}
           path: replies.json
           if-no-files-found: ignore
+
+  summary:
+    needs: [plan, evals]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: eval-replies-*
+          path: runs
+      - name: Combine results
+        env:
+          MODELS: ${{ needs.plan.outputs.list }}
+        run: |
+          mkdir -p runs
+          node scripts/summarize-evals.mjs runs --models "$MODELS"
