@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '../lib/cli.mjs';
-import { previousOutputStyle } from '../lib/block.mjs';
+import { previousOutputStyle, installedIds, renderBlock } from '../lib/block.mjs';
+import { loadCatalog } from '../lib/catalog.mjs';
 import { FRONTMATTER } from '../lib/style-file.mjs';
 
 const RULES = fileURLToPath(new URL('./fixtures/rules/', import.meta.url));
+const catalog = loadCatalog(RULES);
 const tmp = () => mkdtempSync(join(tmpdir(), 'anti-slop-os-'));
 
 async function run(argv, { cwd = tmp(), homedir = tmp(), answers = [], isTTY = true } = {}) {
@@ -183,4 +185,126 @@ test('list and update without a block ignore invalid settings files', async () =
   const u = await run(['update', '--output-style', 'project'], { cwd });
   assert.equal(u.code, 0);
   assert.deepEqual(u.out, ['No anti-slop block found']);
+});
+
+const Q_AGENTS = 'AGENTS.md also has anti-slop rules. Codex, Copilot and Grok read them from there. Remove them so Claude Code does not see them twice? [Y/n]';
+const STYLE = '.claude/output-styles/anti-slop.md';
+
+function seed(cwd, { claude = '# Notes\n@AGENTS.md\n\n' + renderBlock(['alpha/two'], catalog) + '\n', agents = renderBlock(['beta/three'], catalog) + '\n' } = {}) {
+  if (claude !== null) put(cwd, 'CLAUDE.md', claude);
+  if (agents !== null) put(cwd, 'AGENTS.md', agents);
+}
+
+test('add moves rules out of CLAUDE.md and asks about AGENTS.md', async () => {
+  const cwd = tmp();
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, STYLE)), ['alpha/one', 'alpha/two', 'beta/three']);
+  assert.equal(read(cwd, 'CLAUDE.md'), '# Notes\n@AGENTS.md\n');
+  assert.equal(r.asked[1], Q_AGENTS);
+  assert.equal(read(cwd, 'AGENTS.md'), '');
+  assert.ok(r.out.includes('Removed anti-slop block from CLAUDE.md'));
+  assert.ok(r.out.includes('Removed anti-slop block from AGENTS.md'));
+  assert.ok(r.out.includes('Added alpha/two'));
+});
+
+test('no to AGENTS.md keeps it but still copies its rules', async () => {
+  const cwd = tmp();
+  seed(cwd);
+  const agents = read(cwd, 'AGENTS.md');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true, false] });
+  assert.equal(read(cwd, 'AGENTS.md'), agents);
+  assert.ok(installedIds(read(cwd, STYLE)).includes('beta/three'));
+  assert.equal(read(cwd, 'CLAUDE.md'), '# Notes\n@AGENTS.md\n');
+  assert.ok(!r.out.some((l) => l.includes('Removed anti-slop block from AGENTS.md')));
+});
+
+test('AGENTS.md question skipped when CLAUDE.md does not import it', async () => {
+  const cwd = tmp();
+  seed(cwd, { claude: '# Notes\n' });
+  const agents = read(cwd, 'AGENTS.md');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  assert.deepEqual(r.asked, []);
+  assert.equal(read(cwd, 'AGENTS.md'), agents);
+  assert.ok(!r.out.some((l) => l.startsWith('Hint:')));
+});
+
+test('nothing is cleaned when the style is not active', async () => {
+  const cwd = tmp();
+  seed(cwd, { agents: null });
+  const claude = read(cwd, 'CLAUDE.md');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [false] });
+  assert.equal(read(cwd, 'CLAUDE.md'), claude);
+  assert.deepEqual(r.out.filter((l) => l.startsWith('Kept')), ['Kept anti-slop rules in CLAUDE.md: the "Anti-slop" output style is not active.']);
+  assert.ok(installedIds(read(cwd, STYLE)).includes('alpha/two'));
+});
+
+test('no TTY: --yes cleans everything; without --yes nothing is enabled or cleaned', async () => {
+  const withYes = tmp();
+  seed(withYes);
+  const y = await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd: withYes, isTTY: false });
+  assert.equal(read(withYes, 'CLAUDE.md'), '# Notes\n@AGENTS.md\n');
+  assert.equal(read(withYes, 'AGENTS.md'), '');
+  assert.deepEqual(y.asked, []);
+
+  const without = tmp();
+  seed(without);
+  const claude = read(without, 'CLAUDE.md');
+  const agents = read(without, 'AGENTS.md');
+  const n = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd: without, isTTY: false });
+  assert.ok(!existsSync(join(without, '.claude/settings.json')));
+  assert.equal(read(without, 'CLAUDE.md'), claude);
+  assert.equal(read(without, 'AGENTS.md'), agents);
+  assert.ok(n.out.includes('Kept anti-slop rules in CLAUDE.md, AGENTS.md: the "Anti-slop" output style is not active.'));
+});
+
+test('style already active, no TTY: CLAUDE.md cleaned, AGENTS.md only hinted', async () => {
+  const cwd = tmp();
+  seed(cwd);
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Anti-slop"}');
+  const agents = read(cwd, 'AGENTS.md');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, isTTY: false });
+  assert.equal(read(cwd, 'CLAUDE.md'), '# Notes\n@AGENTS.md\n');
+  assert.equal(read(cwd, 'AGENTS.md'), agents);
+  assert.ok(r.out.some((l) => l.startsWith('Hint: AGENTS.md also has anti-slop rules.')));
+  assert.deepEqual(r.asked, []);
+});
+
+test('.claude/CLAUDE.md and, for user scope, ~/.claude/CLAUDE.md are cleaned', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  const block = renderBlock(['alpha/two'], catalog) + '\n';
+  put(cwd, '.claude/CLAUDE.md', block);
+  put(homedir, '.claude/CLAUDE.md', '# Mine\n\n' + block);
+  const r = await run(['add', 'alpha/one', '--output-style', 'user', '--yes'], { cwd, homedir });
+  assert.equal(r.code, 0);
+  assert.equal(read(cwd, '.claude/CLAUDE.md'), '');
+  assert.equal(read(homedir, '.claude/CLAUDE.md'), '# Mine\n');
+  assert.ok(r.out.includes('Removed anti-slop block from ~/.claude/CLAUDE.md'));
+});
+
+test('CRLF CLAUDE.md keeps its line endings', async () => {
+  const cwd = tmp();
+  put(cwd, 'CLAUDE.md', '# N\r\n\r\n' + renderBlock(['alpha/two'], catalog).replaceAll('\n', '\r\n') + '\r\n');
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  assert.equal(read(cwd, 'CLAUDE.md'), '# N\r\n');
+});
+
+test('a malformed block in CLAUDE.md is left alone with a warning', async () => {
+  const cwd = tmp();
+  put(cwd, 'CLAUDE.md', '<!-- anti-slop:end -->\n');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  assert.equal(r.code, 0);
+  assert.ok(r.err.some((l) => l.startsWith('warning: Malformed anti-slop block in CLAUDE.md: ') && l.endsWith('; leaving it alone')));
+  assert.equal(read(cwd, 'CLAUDE.md'), '<!-- anti-slop:end -->\n');
+});
+
+test('update also carries rules over; ids missing from the catalog are skipped', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd });
+  put(cwd, 'CLAUDE.md', renderBlock(['alpha/two'], catalog).replace('<!-- rule: alpha/two -->', '<!-- rule: alpha/two -->\n<!-- rule: gone/x -->') + '\n');
+  await run(['update', '--output-style', 'project'], { cwd });
+  assert.deepEqual(installedIds(read(cwd, STYLE)), ['alpha/one', 'alpha/two']);
+  assert.equal(read(cwd, 'CLAUDE.md'), '');
 });
