@@ -69,8 +69,32 @@ test('replaceBlock appends, replaces in place, and removes', () => {
   assert.equal(replaceBlock('# Mine\n', block), `# Mine\n\n${block}\n`);
   const other = renderBlock(['beta/three'], catalog);
   assert.equal(replaceBlock(`# A\n\n${block}\n# B\n`, other), `# A\n\n${other}\n# B\n`);
-  assert.equal(replaceBlock(`# A\n\n${block}\n# B\n`, null), '# A\n\n# B\n');
+  assert.equal(replaceBlock(`# A\n\n${block}\n\n# B\n`, null), '# A\n\n# B\n');
   assert.equal(replaceBlock(`# Mine\n\n${block}\n`, null), '# Mine\n');
   assert.equal(replaceBlock(`${block}\n`, null), '');
   assert.equal(replaceBlock('# Mine\n', null), '# Mine\n');
+});
+
+test('removing the block keeps the user\'s trailing blank lines', () => {
+  const block = renderBlock(['alpha/one'], catalog);
+  const original = '# Mine\n\n\n';
+  assert.equal(replaceBlock(replaceBlock(original, block), null), original);
+});
+
+test('replaceBlock with a CRLF eol leaves LF lines outside the block untouched', () => {
+  const block = renderBlock(['alpha/one'], catalog).replaceAll('\n', '\r\n');
+  const original = '# A\r\nlf-line\n';
+  const added = replaceBlock(original, block, '\r\n');
+  assert.equal(added, `${original}\r\n${block}\r\n`);
+  assert.equal(replaceBlock(added, null, '\r\n'), original);
+});
+
+test('markers inside fenced or indented code are not the managed block', () => {
+  const example = ['```markdown', START_MARKER, '<!-- rule: x/y -->', END_MARKER, '```'].join('\n');
+  const indented = `    ${START_MARKER}\n    ${END_MARKER}`;
+  assert.equal(findBlock(`# Docs\n\n${example}\n\n${indented}\n`), null);
+  const block = renderBlock(['alpha/one'], catalog);
+  const text = `# Docs\n\n${example}\n\n${block}\n`;
+  assert.equal(text.slice(findBlock(text).start), `${block}\n`);
+  assert.equal(replaceBlock(text, null), `# Docs\n\n${example}\n`);
 });

@@ -98,7 +98,7 @@ Run straight from the repository: `npx github:<account>/anti-slop <command>`. Op
 - A target containing `/` is a rule id; otherwise a category slug. An unknown target is an error and nothing is written.
 - A category in `add`/`remove` means its rules in the current repository version, not a subscription: rules added to the category later are not installed by `update`; run `add <category>` again.
 - Every write re-renders the whole block from the catalog. Installed rules no longer in the catalog (deleted or moved) are reported and dropped on any write, `update` included.
-- Writing preserves the target file's line endings: CRLF if the file contains CRLF, otherwise LF; a new file uses LF.
+- Line endings: the block (and the blank line separating it) uses CRLF if the target file contains CRLF, otherwise LF; a new file uses LF. Text outside the block is kept byte-for-byte, including mixed line endings.
 - **Claude Code hint**: when the target is `AGENTS.md` and `CLAUDE.md` exists in the current directory without a line `@AGENTS.md`, `add` and `update` print a hint that Claude Code does not read `AGENTS.md` in that case and that adding `@AGENTS.md` to `CLAUDE.md` (or using `--file CLAUDE.md`) fixes it. The CLI never modifies a file other than the target.
 - The README warns against installing the same rules into both `AGENTS.md` and `CLAUDE.md`: Copilot and Grok read both files and would see each rule twice.
 
@@ -124,6 +124,8 @@ Run straight from the repository: `npx github:<account>/anti-slop <command>`. Op
 - Categories in alphabetical order of slug; rules within a category in alphabetical order of id. A category heading appears only if at least one of its rules is installed.
 - A multi-line directive becomes one list item: continuation lines are indented by two spaces, so the list stays valid Markdown.
 - A new block is appended at the end of the file after a blank line; an existing block is replaced in place.
+- Markers count only at the start of a line and outside fenced code blocks, so examples in code (fenced or indented) are never mistaken for the block.
+- Removing the block also removes the one blank line separating it from the text above; nothing else changes.
 - More than one start or end marker, a start without an end, or an end before the start → error, nothing written.
 - Manual edits inside the block are overwritten; the opening comment warns about this. Content outside the block is never changed.
 

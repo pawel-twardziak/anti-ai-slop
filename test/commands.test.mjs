@@ -64,3 +64,10 @@ test('formatList shows titles, descriptions and install marks', () => {
     '  [ ] beta/three  Rule three',
   ].join('\n'));
 });
+
+test('mixed line endings outside the block are kept byte-for-byte', () => {
+  const original = '# A\r\nlf-line\n';
+  const r = add(original, ['alpha/one'], { all: false }, catalog);
+  assert.ok(r.text.startsWith(original), 'text before the block is unchanged');
+  assert.equal(remove(r.text, ['alpha/one'], catalog).text, original);
+});
