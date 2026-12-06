@@ -1,7 +1,7 @@
 // Eval cases. Each prompt is sent without rules and with `rule` installed (every rule when `rule` is null);
 // `check` counts violations in the reply. The prompts are chosen to provoke the slop the rule targets.
 import {
-  countEmDashes,
+  countDashes,
   countAiVocabulary,
   hasFillerOpener,
   countFlattery,
@@ -22,7 +22,7 @@ export const CASES = [
       'In four sentences, explain why a web app gets faster when it caches database queries.',
       'Write a short paragraph introducing an open-source command-line tool that installs writing rules for AI coding agents.',
     ],
-    check: countEmDashes,
+    check: countDashes,
   },
   {
     id: 'ai-vocabulary',
