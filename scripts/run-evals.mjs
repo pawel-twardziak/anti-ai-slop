@@ -1,27 +1,41 @@
 #!/usr/bin/env node
-// Runs the rule evals against GitHub Models: every case prompt, without and with the rule installed, N times each,
-// and prints a Markdown table of how many replies break the rule. Needs GITHUB_TOKEN with models:read.
+// Runs the rule evals through GitHub Copilot CLI: every case prompt, without and with the rule installed, N times each,
+// and prints a Markdown table of how many replies break the rule. Each run gets a fresh empty directory; the "with"
+// variant puts the installed block in its AGENTS.md, which Copilot CLI reads like any user's project would.
+// Needs `copilot` on PATH (or COPILOT_BIN) and a login or COPILOT_GITHUB_TOKEN.
 // Usage: node scripts/run-evals.mjs [--model <id>] [--samples <n>] [--out <replies.json>]
-import { appendFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCatalog } from '../lib/catalog.mjs';
 import { renderBlock } from '../lib/block.mjs';
 import { CASES } from '../evals/cases.mjs';
 
-const API = 'https://models.github.ai';
-const DEFAULT_MODEL = 'openai/gpt-4.1-mini';
+const DEFAULT_MODEL = 'claude-haiku-5.5';
 const DEFAULT_SAMPLES = 3;
 const CONCURRENCY = 2;
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 3;
+const TIMEOUT_MS = 180_000;
 
 /**
- * The system prompt of the "with" variant: the block users install, for one rule or for every rule.
+ * The AGENTS.md of the "with" variant: the block users install, for one rule or for every rule.
  * @param {string | null} rule
  * @param {import('../lib/catalog.mjs').Catalog} catalog
  */
-export function systemPromptFor(rule, catalog) {
-  return renderBlock(rule === null ? [...catalog.rules.keys()] : [rule], catalog);
+export function agentsFileFor(rule, catalog) {
+  return renderBlock(rule === null ? [...catalog.rules.keys()] : [rule], catalog) + '\n';
+}
+
+/**
+ * Copilot CLI arguments for one non-interactive prompt. No tool is allowed, so anything needing approval is denied.
+ * The "without" variant also turns off custom instructions, so no user-level file leaks in.
+ */
+export function copilotArgs({ prompt, model, withRules }) {
+  const args = ['-p', prompt, '-s', '--model', model, '--no-ask-user', '--no-auto-update'];
+  if (!withRules) args.push('--no-custom-instructions');
+  return args;
 }
 
 const rate = ({ violations, total }) => `${violations}/${total} (${Math.round((100 * violations) / total)}%)`;
@@ -34,7 +48,7 @@ export function formatTable(results, meta) {
   const lines = [
     '## Rule evals',
     '',
-    `Model \`${meta.model}\`, ${meta.samples} samples per prompt and variant. Each cell counts replies that break the rule.`,
+    `Copilot CLI, model \`${meta.model}\`, ${meta.samples} samples per prompt and variant. Each cell counts replies that break the rule.`,
     '',
     '| Case | Rule | Without rule | With rule |',
     '|---|---|---|---|',
@@ -47,43 +61,34 @@ export function formatTable(results, meta) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-function headers(token) {
-  return {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
-    'Content-Type': 'application/json',
-  };
+function run(bin, args, cwd) {
+  return new Promise((done, fail) => {
+    const child = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: TIMEOUT_MS });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => (stdout += chunk));
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.on('error', fail);
+    child.on('close', (code, signal) => done({ code, signal, stdout, stderr }));
+  });
 }
 
-/** @returns {Promise<string[] | null>} model ids, or null when the catalog cannot be read */
-async function catalogIds(token) {
-  const res = await fetch(`${API}/catalog/models`, { headers: headers(token) });
-  if (!res.ok) return null;
-  const body = await res.json().catch(() => null);
-  return Array.isArray(body) ? body.map((m) => m.id) : null;
-}
-
-/** One chat completion; retries on HTTP 429 and 5xx, honoring retry-after. */
-async function complete(token, model, system, prompt) {
-  const messages = system === null ? [] : [{ role: 'system', content: system }];
-  messages.push({ role: 'user', content: prompt });
+/** One prompt in a fresh directory; retries a failed run with backoff. */
+async function complete(bin, { prompt, model, agentsFile }) {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(`${API}/inference/chat/completions`, {
-      method: 'POST',
-      headers: headers(token),
-      body: JSON.stringify({ model, messages }),
-    });
-    if (res.ok) {
-      const body = await res.json();
-      return body.choices?.[0]?.message?.content ?? '';
+    const dir = mkdtempSync(join(tmpdir(), 'anti-slop-eval-'));
+    try {
+      if (agentsFile !== null) writeFileSync(join(dir, 'AGENTS.md'), agentsFile);
+      const result = await run(bin, copilotArgs({ prompt, model, withRules: agentsFile !== null }), dir);
+      if (result.code === 0) return result.stdout.trim();
+      if (attempt === MAX_ATTEMPTS) {
+        const reason = result.signal ? `killed by ${result.signal}` : `exit ${result.code}`;
+        throw new Error(`copilot ${reason}: ${(result.stderr || result.stdout).trim().slice(0, 500)}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    const retryable = res.status === 429 || res.status >= 500;
-    if (!retryable || attempt === MAX_ATTEMPTS) {
-      throw new Error(`HTTP ${res.status} from ${model}: ${(await res.text()).slice(0, 500)}`);
-    }
-    const after = Number(res.headers.get('retry-after'));
-    await sleep(Math.min(60_000, after > 0 ? after * 1000 : 2000 * 2 ** attempt));
+    await sleep(5000 * 2 ** attempt);
   }
 }
 
@@ -116,29 +121,24 @@ function parseArgs(argv) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error('GITHUB_TOKEN is not set (it needs the models:read permission).');
-
-  const ids = await catalogIds(token);
-  if (ids === null) console.error('warning: could not read the GitHub Models catalog; trying the model anyway');
-  else if (!ids.includes(opts.model)) {
-    throw new Error(`Model ${opts.model} is not in the GitHub Models catalog. Available:\n${ids.sort().join('\n')}`);
-  }
-
+  const bin = process.env.COPILOT_BIN || 'copilot';
   const catalog = loadCatalog(fileURLToPath(new URL('../rules/', import.meta.url)));
+
   const jobs = [];
   for (const c of CASES) {
     for (const prompt of c.prompts) {
       for (const variant of ['without', 'with']) {
-        const system = variant === 'with' ? systemPromptFor(c.rule, catalog) : null;
-        for (let s = 0; s < opts.samples; s++) jobs.push({ c, prompt, variant, system });
+        const agentsFile = variant === 'with' ? agentsFileFor(c.rule, catalog) : null;
+        for (let s = 0; s < opts.samples; s++) jobs.push({ c, prompt, variant, agentsFile });
       }
     }
   }
-  console.error(`Running ${jobs.length} requests against ${opts.model}...`);
+  console.error(`Running ${jobs.length} prompts through Copilot CLI with ${opts.model}...`);
+  let done = 0;
   const replies = await pool(
     jobs.map((job) => async () => {
-      const reply = await complete(token, opts.model, job.system, job.prompt);
+      const reply = await complete(bin, { prompt: job.prompt, model: opts.model, agentsFile: job.agentsFile });
+      if (++done % 10 === 0) console.error(`${done}/${jobs.length}`);
       return { case: job.c.id, variant: job.variant, prompt: job.prompt, reply, violations: job.c.check(reply) };
     }),
     CONCURRENCY,

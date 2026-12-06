@@ -1,13 +1,13 @@
 name: Evals
 
 # Every run waits for a maintainer's approval: the job uses the "evals" environment,
-# which has required reviewers. Nothing calls a model before someone approves the run.
+# which has required reviewers. Nothing reaches Copilot before someone approves the run.
 on:
   workflow_dispatch:
     inputs:
       model:
-        description: GitHub Models model id
-        default: openai/gpt-4.1-mini
+        description: Copilot CLI model id
+        default: claude-haiku-5.5
       samples:
         description: Samples per prompt and variant
         default: '3'
@@ -16,10 +16,10 @@ on:
       - 'rules/**'
       - 'evals/**'
       - 'scripts/run-evals.mjs'
+      - '.github/workflows/evals.yml'
 
 permissions:
   contents: read
-  models: read
 
 concurrency:
   group: evals-${{ github.ref }}
@@ -29,15 +29,24 @@ jobs:
   evals:
     runs-on: ubuntu-latest
     environment: evals
+    env:
+      # A fine-grained PAT of the maintainer with the "Copilot Requests" account permission, stored in the evals environment.
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
     steps:
+      - name: Check the Copilot token
+        run: |
+          if [ -z "$COPILOT_GITHUB_TOKEN" ]; then
+            echo "::error::Set the COPILOT_GITHUB_TOKEN secret in the evals environment."
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - run: npm install -g @github/copilot@1.0.121
       - name: Run evals
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MODEL: ${{ inputs.model || 'openai/gpt-4.1-mini' }}
+          MODEL: ${{ inputs.model || 'claude-haiku-5.5' }}
           SAMPLES: ${{ inputs.samples || '3' }}
         run: node scripts/run-evals.mjs --model "$MODEL" --samples "$SAMPLES" --out replies.json
       - uses: actions/upload-artifact@v7

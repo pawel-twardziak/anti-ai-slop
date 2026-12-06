@@ -1,6 +1,6 @@
 # Rule evals: minimal version
 
-Status: draft for approval, 2026-12-06.
+Status: approved 2026-12-06; provider changed to Copilot CLI the same day (see Approaches).
 
 ## Why
 
@@ -16,18 +16,20 @@ To check whether the rules actually change a model's behavior. The tests only ch
 
 - Covering all 40 rules. Rules that need judgment (`be-specific`, `show-dont-label`, ...) need a model judge; that comes later.
 - Pass/fail gating of merges. The output is a report.
-- A second provider (Anthropic API). The code keeps the model call in one function so one can be added later.
+- A second provider. The model call is one function (`complete` in the runner), so another can be added later.
 
 ## Anti-goals
 
 - Spending model requests without a human approving the run.
-- Giving a fork's pull request access to anything beyond read-only model access before approval.
-- Adding dependencies. The CLI and tests are dependency-free; the evals stay that way.
+- Giving a fork's pull request access to the Copilot token before approval.
+- Adding dependencies. The CLI and tests are dependency-free; the evals stay that way (Copilot CLI is installed only in the eval job).
 
 ## Approaches considered
 
-1. **GitHub Models via `GITHUB_TOKEN` (chosen by the maintainer).** No API key to manage, free within the account's rate limits. The model catalog may not include Claude, so the evals mostly measure non-Claude models (closer to Copilot and Codex than to Claude Code).
-2. **Anthropic API with an `ANTHROPIC_API_KEY` secret.** Tests Claude directly, paid per use. Deferred.
+1. **GitHub Models via `GITHUB_TOKEN` (first choice, dropped).** The first approved run got `200 OK` in plain text for every request: GitHub Models was retired on 2026-07-30 ("The playground, model catalog, inference API, and bring your own key (BYOK) are no longer available").
+2. **GitHub Copilot CLI (chosen).** Uses the maintainer's Copilot subscription. Closest to real use: the rules go into an `AGENTS.md` that Copilot CLI reads itself, under Copilot's own system prompt. Costs Copilot usage per prompt; replies vary more than with a bare API because of the agent's system prompt.
+3. **Anthropic API with an `ANTHROPIC_API_KEY` secret.** Tests Claude directly with no agent system prompt, paid per use. Kept as the fallback.
+4. **Azure AI Foundry**, named by GitHub as the replacement for GitHub Models. A separate Azure account and billing; not worth it at this scale.
 
 ## Design
 
@@ -36,53 +38,49 @@ To check whether the rules actually change a model's behavior. The tests only ch
 An array of cases. Each case has:
 
 - `rule`: a rule id, e.g. `ai-tells/limit-em-dashes`, or `null` for the "already good" case, which uses the full catalog.
-- `prompts`: two or three user prompts that tend to provoke the slop the rule targets.
+- `prompts`: two user prompts that tend to provoke the slop the rule targets.
 - `check(output)`: a plain function returning the number of violations (0 = clean). No model judge.
 
 Rules in the first version, each checkable with code:
 
 | Rule | Check |
 |---|---|
-| `ai-tells/limit-em-dashes` | count of `—` above the rule's limit |
-| `ai-tells/no-ai-vocabulary` | words from a fixed list (delve, tapestry, ...) |
-| `communication/no-filler-openers` | first sentence matches a list of openers ("Great question", "Certainly", ...) |
-| `communication/no-flattery` | praise of the user or their question |
-| `ai-tells/no-not-x-but-y` | the "not X, but Y" / "isn't just X, it's Y" pattern |
+| `ai-tells/limit-em-dashes` | any `—` (the prompts ask for short texts, where the rule allows none) |
+| `ai-tells/no-ai-vocabulary` | words from the rule's list, with inflections |
+| `communication/no-filler-openers` | the reply opens with praise, a ready-to-help preamble, an announcement or a restatement |
+| `communication/no-flattery` | praise of the user's question or idea, emphatic agreement |
+| `ai-tells/no-not-x-but-y` | "It's not X, it's Y", "X isn't A, it's B", "not just X, but Y", "Not X. Not Y." |
 
-The exact word lists and limits follow each rule's text and are written while implementing.
-
-"Already good" case: the model gets a clean paragraph and is asked to fix one typo. The check: the output equals the expected paragraph (whitespace-normalized). Variants: no rules vs the full block of all rules.
+"Already good" case: the model gets a clean paragraph and is asked to fix one typo. The check: the output equals the expected paragraph (whitespace, wrapping quotes and a code fence ignored). Variants: no rules vs every rule installed.
 
 ### Runner: `scripts/run-evals.mjs`
 
-1. Load the catalog with `lib/catalog.mjs`. The "with rule" system prompt is the block `lib/block.mjs` renders for that one rule (the full catalog for the "already good" case): the evals test exactly what users install.
-2. For each case × prompt × variant (`without`, `with`) × N samples (default 3), call the model and apply `check`.
-3. Print a Markdown table: rule, violation rate without, violation rate with. Write it to `$GITHUB_STEP_SUMMARY` when set, else stdout.
-4. With `--out <file>`, save every prompt, reply and violation count as JSON; the workflow uploads it as an artifact, so false positives in the checks can be spotted.
+1. Load the catalog with `lib/catalog.mjs`. The "with" variant's `AGENTS.md` is the block `lib/block.mjs` renders for that one rule (the full catalog for "already good"): the evals test exactly what users install.
+2. For each case × prompt × variant (`without`, `with`) × N samples (default 3): make a fresh empty temporary directory outside any repository, write `AGENTS.md` there for the "with" variant, and run `copilot -p <prompt> -s --model <model> --no-ask-user --no-auto-update` in it. The "without" variant adds `--no-custom-instructions`. No tool is allowed, so anything that needs approval is denied. A failed run is retried up to 3 times with backoff.
+3. Print a Markdown table: case, rule, share of replies that break the rule without and with it. Append it to `$GITHUB_STEP_SUMMARY` when set.
+4. With `--out <file>`, save every prompt, reply and violation count as JSON; the workflow uploads it as an artifact, so false positives and misses in the checks can be spotted.
 
-Model calls: `POST https://models.github.ai/inference/chat/completions` (OpenAI-compatible) with `Authorization: Bearer $GITHUB_TOKEN`, using built-in `fetch`. Low concurrency (2) and retry with backoff on HTTP 429. Before the run, check that the requested model is in the catalog and fail with the list of available ids if not.
+Defaults: model `claude-haiku-5.5`, 3 samples, 2 prompts at a time. Request count: 6 cases × 2 prompts × 2 variants × 3 samples = 72 per run.
 
-Request count with the defaults: 5 rules × 2 prompts × 2 variants × 3 samples + 1 × 2 × 3 = 66 per run.
+Copilot CLI does not switch models on a rate limit unless `continueOnAutoMode` is set (default `false`), so every reply comes from the requested model.
 
 ### Workflow: `.github/workflows/evals.yml`
 
-- Triggers: `workflow_dispatch` (inputs: `model`, `samples`) and `pull_request` on changes to `rules/**` or `evals/**`.
-- One job in the environment `evals`, which has the maintainer as a required reviewer. The job waits until approved in the Actions tab; nothing runs before that.
-- `permissions: { contents: read, models: read }`. No other secrets.
+- Triggers: `workflow_dispatch` (inputs: `model`, `samples`) and `pull_request` on changes to `rules/**`, `evals/**`, the runner or the workflow.
+- One job in the environment `evals`, which has the maintainer as a required reviewer. The job waits until approved; nothing runs before that.
+- Authentication: `COPILOT_GITHUB_TOKEN`, a fine-grained PAT owned by the maintainer's personal account with the "Copilot Requests" account permission, stored as a secret of the `evals` environment. The Actions `GITHUB_TOKEN` is not documented as working for Copilot. The job fails with a clear message if the secret is missing.
+- Copilot CLI is installed with `npm install -g @github/copilot@1.0.121` (pinned).
+- `permissions: { contents: read }`.
 - A separate file from `ci.yml`, so the normal tests never wait for approval.
-
-Setup outside the repo: create the `evals` environment with the maintainer as required reviewer (`gh api -X PUT repos/<owner>/<repo>/environments/evals`).
 
 ### Tests
 
-The `check` functions get unit tests in `test/evals.test.mjs` on fixed strings: one clean and one violating example each. They run in the normal CI with no model calls.
+The `check` functions, the case list and the runner's pure parts (`agentsFileFor`, `copilotArgs`, `formatTable`) are tested in `test/evals.test.mjs` with no model calls. They run in the normal CI.
+
+## First results
+
+A local run with 1 sample (24 prompts, `claude-haiku-5.5`, 2026-12-06) found no violations in either variant: under Copilot CLI's own system prompt the model already avoids these patterns. The replies show the "with" variant did read `AGENTS.md`. To see an effect, later versions need harder prompts, models that slop more, or more samples.
 
 ## Left to the builder
 
-- Default model id: pick a small, cheap model from the catalog at build time.
-- The exact prompts, word lists and limits, following each rule's text.
-- Table formatting.
-
-## Unverified
-
-- GitHub Models could not be reached from the development machine (the sandbox's proxy answers every request with `OK`). The first approved run is the real check of the endpoint, the model id, and the rate limits for this account.
+- Prompt wording and word lists, following each rule's text.

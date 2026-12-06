@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Update 2026-12-06:** GitHub Models was retired on 2026-07-30, so the runner calls Copilot CLI instead (see the spec). Task 2's model calls and Task 3's permissions and secret changed accordingly; the GitHub Models details below are kept as written.
+
 **Goal:** Measure, for five rules, how often a model breaks the rule without and with the rule installed, in a GitHub Actions job that runs only after a human approves it.
 
 **Architecture:** Pure check functions (`evals/checks.mjs`) and case data (`evals/cases.mjs`) are unit-tested offline. A runner (`scripts/run-evals.mjs`) builds the system prompt from the real catalog with `renderBlock`, calls GitHub Models, and prints a Markdown table. A separate workflow runs it in the `evals` environment.
