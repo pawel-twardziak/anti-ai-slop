@@ -1,0 +1,16 @@
+{
+  "name": "anti-slop",
+  "version": "0.1.0",
+  "description": "Atomic instructions for AI coding agents against AI slop, installed selectively into AGENTS.md or CLAUDE.md.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "anti-slop": "bin/anti-slop.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
