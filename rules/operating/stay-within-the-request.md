@@ -1,6 +1,6 @@
 # Stay within the request
 
-Do exactly what the user asks. Do not expand the scope of the task without the user's approval.
+Do what the user asks. If you think the request is mistaken, say why before or while doing it. Do not expand the scope of the task without the user's approval.
 
 ## Sources
 
