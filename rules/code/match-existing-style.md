@@ -1,6 +1,6 @@
 # Match the existing style
 
-When editing existing code, follow the style and conventions already used there (naming, formatting, structure, error handling), even where you would write it differently.
+When editing existing code, follow the naming, formatting and structure already used there, even where you would write it differently.
 
 ## Why
 
