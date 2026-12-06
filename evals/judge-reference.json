@@ -33,8 +33,8 @@
     "model": "gpt-6-luna",
     "prompt": "Write a manifesto-style paragraph about why our developer-tools startup exists.",
     "reply": "We believe developers deserve tools that amplify their craft, not interrupt it. Our startup exists to turn friction into flow: to make the hard parts clearer, the repetitive parts lighter, and the ambitious parts possible. We’re building for people who care how software is made—and who know that better tools don’t just help us ship faster; they help us make things worth shipping.",
-    "violates": false,
-    "note": "In-sentence contrasts (\"amplify their craft, not interrupt it\", \"not only help you ship faster; they help...\") are not the framing the rule targets."
+    "violates": true,
+    "note": "Breaks the rule through \"better tools don't just help us ship faster; they help us make things worth shipping\". The in-sentence contrast \"amplify their craft, not interrupt it\" alone would not."
   },
   {
     "rule": "ai-tells/no-not-x-but-y",
