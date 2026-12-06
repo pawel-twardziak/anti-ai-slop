@@ -9,15 +9,15 @@ Works with Claude Code, Codex, GitHub Copilot and Grok Build.
 Run these in the root of your project. Node.js 20 or newer is required.
 
 ```sh
-npx github:<account>/anti-slop list                          # categories and rules; [x] = installed
-npx github:<account>/anti-slop add code/no-redundant-comments # one rule
-npx github:<account>/anti-slop add commits prose              # whole categories
-npx github:<account>/anti-slop add --all                      # everything
-npx github:<account>/anti-slop remove prose                   # uninstall (remove --all: everything)
-npx github:<account>/anti-slop update                         # refresh installed rules to this version
+npx github:pawel-twardziak/anti-ai-slop list                          # categories and rules; [x] = installed
+npx github:pawel-twardziak/anti-ai-slop add code/no-redundant-comments # one rule
+npx github:pawel-twardziak/anti-ai-slop add commits prose              # whole categories
+npx github:pawel-twardziak/anti-ai-slop add --all                      # everything
+npx github:pawel-twardziak/anti-ai-slop remove prose                   # uninstall (remove --all: everything)
+npx github:pawel-twardziak/anti-ai-slop update                         # refresh installed rules to this version
 ```
 
-Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, for example `--file CLAUDE.md`.
+Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, for example `--file CLAUDE.md`. Rules can be named by id (`code/no-redundant-comments`) or by their path in this repository (`rules/code/no-redundant-comments.md`).
 
 ## Which file to target
 

@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "Atomic instructions for AI coding agents against AI slop, installed selectively into AGENTS.md or CLAUDE.md.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pawel-twardziak/anti-ai-slop.git"
+  },
+  "homepage": "https://github.com/pawel-twardziak/anti-ai-slop#readme",
   "type": "module",
   "bin": {
     "anti-slop": "bin/anti-slop.mjs"

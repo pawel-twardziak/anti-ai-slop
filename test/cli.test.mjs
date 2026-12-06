@@ -92,3 +92,18 @@ test('bin/anti-slop.mjs runs as a process', () => {
   assert.equal(p.status, 0);
   assert.match(p.stdout, /Alpha rules \(alpha\)/);
 });
+
+test('update and list reject rule ids or categories', () => {
+  for (const command of ['update', 'list']) {
+    const r = run([command, 'alpha']);
+    assert.equal(r.code, 1);
+    assert.ok(r.err.includes(`error: ${command} takes no rule ids or categories`));
+  }
+});
+
+test('a failed write prints no per-rule messages', () => {
+  const r = run(['add', 'alpha/one', '--file', join('missing-dir', 'X.md')]);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.out, []);
+  assert.match(r.err.join('\n'), /^error: ENOENT/m);
+});

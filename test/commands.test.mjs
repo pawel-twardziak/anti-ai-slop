@@ -71,3 +71,8 @@ test('mixed line endings outside the block are kept byte-for-byte', () => {
   assert.ok(r.text.startsWith(original), 'text before the block is unchanged');
   assert.equal(remove(r.text, ['alpha/one'], catalog).text, original);
 });
+
+test('resolveTargets accepts the rules/ path shown on GitHub', () => {
+  assert.deepEqual(resolveTargets(['rules/alpha/one.md', 'rules\\beta', 'rules/alpha/'], catalog),
+    ['alpha/one', 'alpha/two', 'beta/three']);
+});

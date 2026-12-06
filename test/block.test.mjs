@@ -98,3 +98,14 @@ test('markers inside fenced or indented code are not the managed block', () => {
   assert.equal(text.slice(findBlock(text).start), `${block}\n`);
   assert.equal(replaceBlock(text, null), `# Docs\n\n${example}\n`);
 });
+
+test('a directive that starts with a list renders below the title', () => {
+  const custom = {
+    categories: [{ slug: 'c', title: 'C', description: '', ruleIds: ['c/list'] }],
+    rules: new Map([['c/list', { id: 'c/list', category: 'c', title: 'List rule', directive: '- one\n- two' }]]),
+    warnings: [],
+  };
+  assert.equal(renderBlock(['c/list'], custom),
+    [START_MARKER, '## Anti-slop rules', '', '### C', '', '<!-- rule: c/list -->',
+     '- **List rule.**', '  - one', '  - two', END_MARKER].join('\n'));
+});
