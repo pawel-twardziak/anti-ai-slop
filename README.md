@@ -9,17 +9,33 @@ Works with Claude Code, Codex, GitHub Copilot and Grok Build.
 Run these in the root of your project. Node.js 22 or newer is required.
 
 ```sh
-npx github:pawel-twardziak/anti-ai-slop list                          # categories and rules; [x] = installed
-npx github:pawel-twardziak/anti-ai-slop add code/no-redundant-comments # one rule
-npx github:pawel-twardziak/anti-ai-slop add commits prose              # whole categories
-npx github:pawel-twardziak/anti-ai-slop add --all                      # everything
-npx github:pawel-twardziak/anti-ai-slop remove prose                   # uninstall (remove --all: everything)
-npx github:pawel-twardziak/anti-ai-slop update                         # refresh installed rules to this version
+npx github:pawel-twardziak/anti-ai-slop list                                   # categories and rules; [x] = installed
+npx github:pawel-twardziak/anti-ai-slop add code/no-redundant-comments          # one rule
+npx github:pawel-twardziak/anti-ai-slop add commits prose                       # whole categories
+npx github:pawel-twardziak/anti-ai-slop add --all                               # everything
+npx github:pawel-twardziak/anti-ai-slop add --all --agent all                   # Claude Code and Copilot, this project
+npx github:pawel-twardziak/anti-ai-slop add --all --agent copilot --scope user  # Copilot, all your projects
+npx github:pawel-twardziak/anti-ai-slop remove prose                            # uninstall (remove --all: everything)
+npx github:pawel-twardziak/anti-ai-slop update                                  # refresh installed rules to this version
 ```
 
-Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, for example `--file CLAUDE.md`. Rules can be named by id (`code/no-redundant-comments`) or by their path in this repository (`rules/code/no-redundant-comments.md`).
+Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, for example `--file CLAUDE.md`, or `--agent` to work on the file an agent reads its rules from (see [Choosing the agent](#choosing-the-agent)). Rules can be named by id (`code/no-redundant-comments`) or by their path in this repository (`rules/code/no-redundant-comments.md`).
 
-## Which file to target
+## Choosing the agent
+
+`--agent` installs the rules where that agent reads them. `--scope` picks this project (`project`, the default) or your user configuration (`user`), which applies in all your projects.
+
+| Agent | `--agent` | Project file | User file |
+|---|---|---|---|
+| [Claude Code](#claude-code-rules-in-the-system-prompt) | `claude` | `.claude/output-styles/anti-slop.md` | `~/.claude/output-styles/anti-slop.md` |
+| [GitHub Copilot](#github-copilot) | `copilot` | `.github/copilot-instructions.md` | `~/.copilot/copilot-instructions.md` |
+| Codex, Grok Build | none yet | `AGENTS.md`, the default target | none yet |
+
+`--agent all` installs for every agent with a file of its own: today Claude Code and Copilot. It runs Copilot first, then Claude Code, and each part of the output starts with `Copilot:` or `Claude Code:`. The Copilot step copies the rules already in `AGENTS.md` into the Copilot file before the Claude Code step asks whether to remove them from `AGENTS.md`, so you are asked about `AGENTS.md` once.
+
+### Plain instruction files
+
+Without `--agent`, the rules go into `AGENTS.md` or the file given with `--file`.
 
 | Tool | Reads `AGENTS.md` | Reads `CLAUDE.md` |
 |---|---|---|
@@ -30,7 +46,7 @@ Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, 
 
 - Most projects: use the default, `AGENTS.md`.
 - The project already has a `CLAUDE.md`: Claude Code then ignores `AGENTS.md`. Add a line `@AGENTS.md` to `CLAUDE.md`, or install with `--file CLAUDE.md`. The CLI prints a hint when it detects this.
-- Do not install the same rules into both files. Copilot and Grok read both and would see every rule twice.
+- Do not install the same rules into both files. Copilot and Grok read both and would see every rule twice. Copilot also reads its own file, so rules in `.github/copilot-instructions.md` and in `AGENTS.md` or `CLAUDE.md` reach it twice as well.
 - Claude Code only: to put the rules in the system prompt instead of the conversation, see [Claude Code: rules in the system prompt](#claude-code-rules-in-the-system-prompt).
 
 ## Claude Code: rules in the system prompt
@@ -38,11 +54,11 @@ Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, 
 A test on Claude Code 2.1.337 showed where the text ends up. `CLAUDE.md` and `AGENTS.md` are added to the first user message, inside a `<system-reminder>`. An output style is added to the system prompt. If you want the rules in the system prompt, install them as an output style:
 
 ```sh
-npx github:pawel-twardziak/anti-ai-slop add --all --output-style project   # .claude/output-styles/anti-slop.md
-npx github:pawel-twardziak/anti-ai-slop add --all --output-style user      # ~/.claude/output-styles/anti-slop.md
+npx github:pawel-twardziak/anti-ai-slop add --all --agent claude                # .claude/output-styles/anti-slop.md
+npx github:pawel-twardziak/anti-ai-slop add --all --agent claude --scope user   # ~/.claude/output-styles/anti-slop.md
 ```
 
-`list`, `add`, `remove` and `update` all take `--output-style`. It cannot be combined with `--file`. For the user scope, `CLAUDE_CONFIG_DIR` is used instead of `~/.claude` when it is set. The style is named `Anti-slop` and keeps Claude Code's coding instructions (`keep-coding-instructions: true`). Anything else you wrote in that style file is left alone.
+`list`, `add`, `remove` and `update` all take `--agent claude`. It cannot be combined with `--file`. `--output-style project` and `--output-style user` still work and do the same as `--agent claude` with that scope. For the user scope, `CLAUDE_CONFIG_DIR` is used instead of `~/.claude` when it is set. The style is named `Anti-slop` and keeps Claude Code's coding instructions (`keep-coding-instructions: true`). Anything else you wrote in that style file is left alone.
 
 Installing the file is not enough: Claude Code has to select the style. The CLI therefore asks before it changes `outputStyle` in `.claude/settings.json` (project) or `settings.json` in the config directory (user):
 
@@ -58,12 +74,14 @@ Installing the file is not enough: Claude Code has to select the style. The CLI 
 If `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md` (and for the user scope `~/.claude/CLAUDE.md`) already hold an anti-slop block, those rules are carried into the style. Rules the catalog no longer has are dropped and reported as `No longer available, removed: <id>`. The blocks are removed only when the style is active after the run, so the rules are never lost and never listed twice:
 
 - `CLAUDE.md` blocks are removed without asking.
-- The `AGENTS.md` block is removed after the question above. It is skipped when `CLAUDE.md` exists without an `@AGENTS.md` line, because Claude Code does not read `AGENTS.md` then.
+- The `AGENTS.md` block is removed after the question above. It is skipped when `CLAUDE.md` exists without an `@AGENTS.md` line, because Claude Code does not read `AGENTS.md` then. The question names who keeps reading the rules: `Codex, Copilot and Grok read them from there`, or, when a Copilot file has an anti-slop block, `Codex and Grok read them from there; Copilot has its own in .github/copilot-instructions.md` (or the user file, when only that one has a block).
 - If the style is not active (you answered no, there was no terminal, or another file overrides it), the blocks stay and the CLI says so.
+
+Copilot reads `CLAUDE.md` and `AGENTS.md` in the current directory too. If a [Copilot file](#github-copilot) already has an anti-slop block, the rules of a block in one of those two files that no such Copilot file holds are added to it before that block is removed, reported as `Added <id> to <file>`. They go to the project file when it has a block, else to the user file. If that write fails, the block is not removed. Nothing from `AGENTS.md` is added when you answer no, and installing for Claude Code never creates a Copilot file.
 
 ### Limits
 
-- Output styles are Claude Code only. Codex, Copilot and Grok keep reading rules from `AGENTS.md`; system-prompt support for them will come separately. If you use those tools as well, answer no to the `AGENTS.md` question.
+- Output styles are Claude Code only. Copilot has its own file; see [GitHub Copilot](#github-copilot). Codex and Grok keep reading rules from `AGENTS.md`, so if you use them as well, answer no to the `AGENTS.md` question.
 - Claude Code uses one output style at a time. Selecting `Anti-slop` replaces whatever style you had.
 - The CLI never starts Claude Code. It calls the style active when the style file exists and the `outputStyle` setting, read with Claude Code's precedence (`.claude/settings.local.json`, then `.claude/settings.json`, then the user settings), names it. Managed settings and launch flags such as `--settings` are not seen. To check by hand, run `/config` in Claude Code and look at the output style setting.
 - `settings.json` is rewritten with its own indentation and line endings, but only the `outputStyle` key is meant to change; other formatting may change.
@@ -71,6 +89,41 @@ If `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md` (and for the user scope `~/.c
 ### Without the CLI
 
 Claude Code can also load a file into the system prompt at launch: `claude --append-system-prompt-file AGENTS.md`.
+
+## GitHub Copilot
+
+A test on Copilot CLI 1.0.121 (`copilot -p --log-level all`, request read from the log) showed that every instruction file, `AGENTS.md` included, is sent in the system prompt. Copilot therefore needs no output style. It needs a file of its own, which Claude Code does not read, so that it keeps the rules when Claude Code moves them out of `AGENTS.md` into an output style:
+
+```sh
+npx github:pawel-twardziak/anti-ai-slop add --all --agent copilot                # .github/copilot-instructions.md
+npx github:pawel-twardziak/anti-ai-slop add --all --agent copilot --scope user   # ~/.copilot/copilot-instructions.md
+```
+
+For the user scope, `COPILOT_HOME` is used instead of `~/.copilot` when it is set. The file is plain Markdown with the same block as `AGENTS.md`. Text outside the block, such as what `copilot init` wrote, is kept; `remove` of the last rule deletes the file when nothing else is left in it.
+
+Which Copilot surface reads which file, according to GitHub's [custom instructions support](https://docs.github.com/en/copilot/reference/custom-instructions-support) page (not tested here):
+
+| Surface | `.github/copilot-instructions.md` | `AGENTS.md` | `CLAUDE.md` | `~/.copilot/copilot-instructions.md` |
+|---|---|---|---|---|
+| Copilot CLI | yes | yes | yes | yes |
+| VS Code Chat | yes | yes | with the setting `chat.useClaudeMdFile` | yes (VS Code docs) |
+| Code review in VS Code and Visual Studio | yes | no | no | no |
+| github.com Chat | yes | no | no | no |
+| Cloud agent and code review on github.com | yes | yes | yes | no |
+
+Inline suggestions (completions as you type) use no instruction files.
+
+### Rules already in AGENTS.md and CLAUDE.md
+
+Copilot CLI reads `AGENTS.md` and `CLAUDE.md` in the current directory whichever scope its own file has. `add`, and `update` when the Copilot file already has a block, copy the rules from anti-slop blocks in those two files into the Copilot file. Rules the catalog no longer has are not copied. The Copilot file is written before anything is removed.
+
+- `CLAUDE.md` is never changed, because Claude Code may depend on it. If it has a block, a note says Copilot sees those rules twice and that installing for Claude Code (`--agent claude`) moves them out of `CLAUDE.md`.
+- Project scope: the CLI asks `AGENTS.md also has anti-slop rules. Codex and Grok read them from there. Remove them so Copilot does not see them twice? [y/N]` (default no). When Claude Code reads `AGENTS.md` in this project (there is no `CLAUDE.md`, or it has an `@AGENTS.md` line), the question adds `, and so does Claude Code in this project`. If you answer no, the block stays and a note says Copilot sees the rules twice. `--yes` removes the block without asking; without a terminal and without `--yes`, the block stays and the question is printed as a `Hint:` line.
+- User scope: no question and nothing removed, only the note. `AGENTS.md` is shared with your team, and removing its block would take the rules from your teammates' tools.
+
+Copilot loads the project file and the user file together. If both have an anti-slop block, `add` and `update` print a note that Copilot sees those rules twice in this project, and change neither file.
+
+To check by hand which files Copilot loads, run `copilot instruction list` in Copilot CLI; with `COPILOT_HOME` set, it lists `$COPILOT_HOME/copilot-instructions.md` as a personal instruction. In VS Code, run the command "Developer: Show Chat Debug View" and look at the system prompt section.
 
 ## What gets installed
 
