@@ -146,3 +146,15 @@ test('list all fails when the Copilot listing fails, after listing Claude Code t
   assert.ok(r.err.length > 0);
   assert.ok(r.out.includes('Claude Code (.claude/output-styles/anti-slop.md):'));
 });
+
+test('--agent claude --scope user matches --output-style user', async () => {
+  const a = await run(['add', 'alpha/one', '--agent', 'claude', '--scope', 'user', '--yes']);
+  const b = await run(['add', 'alpha/one', '--output-style', 'user', '--yes']);
+  assert.equal(a.code, 0);
+  assert.equal(b.code, 0);
+  assert.deepEqual(a.out, b.out);
+  assert.deepEqual(a.err, b.err);
+  for (const rel of ['.claude/output-styles/anti-slop.md', '.claude/settings.json']) {
+    assert.equal(read(a.homedir, rel), read(b.homedir, rel), rel);
+  }
+});
