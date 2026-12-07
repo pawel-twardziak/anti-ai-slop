@@ -1,7 +1,7 @@
 {
   "name": "anti-slop",
   "version": "0.7.0",
-  "description": "Atomic instructions for AI coding agents against AI slop, installed selectively into AGENTS.md or CLAUDE.md.",
+  "description": "Atomic instructions for AI coding agents against AI slop, installed selectively into AGENTS.md, a Claude Code output style or Copilot's instructions file.",
   "license": "MIT",
   "repository": {
     "type": "git",
