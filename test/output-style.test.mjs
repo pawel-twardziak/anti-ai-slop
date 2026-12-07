@@ -544,3 +544,127 @@ test('user scope without a terminal prints the overridden question as a hint', a
   assert.ok(!existsSync(join(homedir, '.claude/settings.json')));
   assert.ok(r.out.some((l) => l.startsWith('Hint: Claude Code is not using the "Anti-slop" output style. Enable it in ~/.claude/settings.json? This project would still use "Concise"')));
 });
+
+const COPILOT = '.github/copilot-instructions.md';
+const USER_COPILOT = '.copilot/copilot-instructions.md';
+const qAgentsCopilot = (label) =>
+  `AGENTS.md also has anti-slop rules. Codex and Grok read them from there; Copilot has its own in ${label}. Remove them so Claude Code does not see them twice? [Y/n]`;
+
+test('rules from removed blocks go to the set-up Copilot file', async () => {
+  const cwd = tmp();
+  put(cwd, COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, COPILOT)), ['alpha/one', 'alpha/two', 'beta/three']);
+  assert.ok(r.out.includes('Added alpha/two to .github/copilot-instructions.md'));
+  assert.ok(r.out.includes('Added beta/three to .github/copilot-instructions.md'));
+  assert.equal(r.asked[1], qAgentsCopilot('.github/copilot-instructions.md'));
+  assert.equal(read(cwd, 'CLAUDE.md'), '# Notes\n@AGENTS.md\n');
+  assert.equal(read(cwd, 'AGENTS.md'), '');
+});
+
+test('no to AGENTS.md carries nothing from it', async () => {
+  const cwd = tmp();
+  put(cwd, COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true, false] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, COPILOT)), ['alpha/one', 'alpha/two']);
+  assert.ok(!r.out.some((l) => l.startsWith('Added beta/three to ')));
+});
+
+test('project Copilot file preferred over the user file', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  put(homedir, USER_COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, COPILOT)), ['alpha/one', 'alpha/two', 'beta/three']);
+  assert.deepEqual(installedIds(read(homedir, USER_COPILOT)), ['alpha/one']);
+  assert.equal(r.asked[1], qAgentsCopilot('.github/copilot-instructions.md'));
+});
+
+test('only the user Copilot file set up: rules go there and the question names it', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(homedir, USER_COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(homedir, USER_COPILOT)), ['alpha/one', 'alpha/two', 'beta/three']);
+  assert.ok(r.out.includes('Added alpha/two to ~/.copilot/copilot-instructions.md'));
+  assert.equal(r.asked[1], qAgentsCopilot('~/.copilot/copilot-instructions.md'));
+  assert.ok(!existsSync(join(cwd, COPILOT)));
+});
+
+test('rules a set-up Copilot file already holds are not added again', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  put(homedir, USER_COPILOT, renderBlock(['alpha/two'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project', '--yes'], { cwd, homedir });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, COPILOT)), ['alpha/one', 'beta/three']);
+  assert.ok(!r.out.some((l) => l.startsWith('Added alpha/two to ')));
+});
+
+test('no Copilot file is created when none is set up', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.equal(r.asked[1], Q_AGENTS);
+  assert.ok(!existsSync(join(cwd, COPILOT)));
+  assert.ok(!existsSync(join(homedir, USER_COPILOT)));
+  assert.ok(!r.out.some((l) => / to .*copilot-instructions\.md$/.test(l)));
+});
+
+test('user CLAUDE.md is not carried to Copilot', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(homedir, USER_COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  put(homedir, '.claude/CLAUDE.md', '# Mine\n\n' + renderBlock(['alpha/two'], catalog) + '\n');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user', '--yes'], { cwd, homedir });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(homedir, USER_COPILOT)), ['alpha/one']);
+  assert.equal(read(homedir, '.claude/CLAUDE.md'), '# Mine\n');
+  assert.ok(r.out.includes('Removed anti-slop block from ~/.claude/CLAUDE.md'));
+});
+
+test('malformed Copilot block is not set up', async () => {
+  const cwd = tmp();
+  put(cwd, COPILOT, '<!-- anti-slop:end -->\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.ok(r.err.some((l) => l.startsWith('warning: Malformed anti-slop block in .github/copilot-instructions.md: ') && l.endsWith('; leaving it alone')), r.err.join('\n'));
+  assert.equal(r.asked[1], Q_AGENTS);
+  assert.equal(read(cwd, COPILOT), '<!-- anti-slop:end -->\n');
+});
+
+test('a failed Copilot write keeps the block', async () => {
+  const cwd = tmp();
+  put(cwd, COPILOT, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd, { agents: null });
+  const claude = read(cwd, 'CLAUDE.md');
+  const err = [];
+  let first = true;
+  // On the first question the Copilot file is replaced by a directory, so writing it later fails.
+  const confirm = async () => {
+    if (first) {
+      first = false;
+      rmSync(join(cwd, COPILOT));
+      mkdirSync(join(cwd, COPILOT));
+    }
+    return true;
+  };
+  const code = await main(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir: tmp(), isTTY: true, confirm, env: { ANTI_SLOP_RULES_DIR: RULES }, stdout: () => {}, stderr: (s) => err.push(s) });
+  assert.equal(code, 1);
+  assert.equal(read(cwd, 'CLAUDE.md'), claude);
+  assert.ok(err.some((l) => l.startsWith('error: ') && l.endsWith('The anti-slop block in CLAUDE.md was not removed.')), err.join('\n'));
+});
