@@ -121,7 +121,7 @@ Copilot CLI reads `AGENTS.md` and `CLAUDE.md` in the current directory whichever
 - Project scope: the CLI asks `AGENTS.md also has anti-slop rules. Codex and Grok read them from there. Remove them so Copilot does not see them twice? [y/N]` (default no). When Claude Code reads `AGENTS.md` in this project (there is no `CLAUDE.md`, or it has an `@AGENTS.md` line), the question adds `, and so does Claude Code in this project`. If you answer no, the block stays and a note says Copilot sees the rules twice. `--yes` removes the block without asking; without a terminal and without `--yes`, the block stays and the question is printed as a `Hint:` line.
 - User scope: no question and nothing removed, only the note. `AGENTS.md` is shared with your team, and removing its block would take the rules from your teammates' tools.
 
-Copilot loads the project file and the user file together. If both have an anti-slop block, `add` and `update` print a note that Copilot sees those rules twice in this project, and change neither file.
+Copilot loads the project file and the user file together. If both have an anti-slop block, `add` and `update` print a note that Copilot sees those rules twice in this project, and remove the block from neither file.
 
 To check by hand which files Copilot loads, run `copilot instruction list` in Copilot CLI; with `COPILOT_HOME` set, it lists `$COPILOT_HOME/copilot-instructions.md` as a personal instruction. In VS Code, run the command "Developer: Show Chat Debug View" and look at the system prompt section.
 
