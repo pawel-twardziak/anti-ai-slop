@@ -29,9 +29,9 @@ Every command accepts `--file <path>` to work on a file other than `AGENTS.md`, 
 |---|---|---|---|
 | [Claude Code](#claude-code-rules-in-the-system-prompt) | `claude` | `.claude/output-styles/anti-slop.md` | `~/.claude/output-styles/anti-slop.md` |
 | [GitHub Copilot](#github-copilot) | `copilot` | `.github/copilot-instructions.md` | `~/.copilot/copilot-instructions.md` |
-| Codex, Grok Build | none yet | `AGENTS.md`, the default target | none yet |
+| Codex, Grok Build | none yet | `AGENTS.md`, the default target | not supported by the CLI yet |
 
-`--agent all` installs for every agent with a file of its own: today Claude Code and Copilot. It runs Copilot first, then Claude Code, and each part of the output starts with `Copilot:` or `Claude Code:`. The Copilot step copies the rules already in `AGENTS.md` into the Copilot file before the Claude Code step asks whether to remove them from `AGENTS.md`, so you are asked about `AGENTS.md` once.
+`--agent all` installs for every agent with a file of its own: today Claude Code and Copilot. It runs Copilot first, then Claude Code, and each part of the output starts with a line naming the agent. With `add`, and with `update` when the Copilot file already has a block, the Copilot step copies the rules already in `CLAUDE.md` and `AGENTS.md` into the Copilot file before the Claude Code step asks whether to remove them from `AGENTS.md`, so you are asked about `AGENTS.md` once. If no Copilot file has a block after the Copilot step, as with `update` in a project where Copilot was never set up, the Claude Code step still copies those rules into the style but keeps the blocks in `CLAUDE.md` and `AGENTS.md`, because Copilot reads them, and suggests `anti-slop add --agent copilot`. The notes about rules that Copilot sees twice come after both steps, and only for blocks still in `CLAUDE.md` or `AGENTS.md`.
 
 ### Plain instruction files
 
@@ -77,7 +77,7 @@ If `CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md` (and for the user scope `~/.c
 - The `AGENTS.md` block is removed after the question above. It is skipped when `CLAUDE.md` exists without an `@AGENTS.md` line, because Claude Code does not read `AGENTS.md` then. The question names who keeps reading the rules: `Codex, Copilot and Grok read them from there`, or, when a Copilot file has an anti-slop block, `Codex and Grok read them from there; Copilot has its own in .github/copilot-instructions.md` (or the user file, when only that one has a block).
 - If the style is not active (you answered no, there was no terminal, or another file overrides it), the blocks stay and the CLI says so.
 
-Copilot reads `CLAUDE.md` and `AGENTS.md` in the current directory too. If a [Copilot file](#github-copilot) already has an anti-slop block, the rules of a block in one of those two files that no such Copilot file holds are added to it before that block is removed, reported as `Added <id> to <file>`. They go to the project file when it has a block, else to the user file. If that write fails, the block is not removed. Nothing from `AGENTS.md` is added when you answer no, and installing for Claude Code never creates a Copilot file.
+Copilot CLI reads `CLAUDE.md` and `AGENTS.md` in the current directory too. If a [Copilot file](#github-copilot) already has an anti-slop block, then before a block in one of those two files is removed, its rules that no such Copilot file has yet are added to the Copilot file, reported as `Added <id> to <file>`. They go to the project file when it has a block, else to the user file. If that write fails, the block is not removed. Nothing from `AGENTS.md` is added when you answer no, and installing for Claude Code never creates a Copilot file.
 
 ### Limits
 
