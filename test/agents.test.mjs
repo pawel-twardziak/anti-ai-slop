@@ -34,7 +34,7 @@ test('add all carries AGENTS.md into Copilot before Claude Code removes it', asy
   const r = await run(['add', 'alpha/one', '--agent', 'all', '--yes'], { cwd });
   assert.equal(r.code, 0);
   assert.deepEqual(installedIds(read(cwd, COPILOT)), ['alpha/one', 'beta/three']);
-  assert.ok(installedIds(read(cwd, STYLE)).includes('beta/three') || read(cwd, STYLE).includes('<!-- rule: beta/three -->'));
+  assert.ok(read(cwd, STYLE).includes('<!-- rule: beta/three -->'));
   assert.equal(read(cwd, 'AGENTS.md'), '');
   assert.equal(r.out[0], 'Copilot:');
   assert.ok(r.out.indexOf('Claude Code:') > 0);
