@@ -128,3 +128,26 @@ test('--output-style validation', async () => {
   const both = await run(['list', '--output-style', 'project', '--file', 'X.md']);
   assert.ok(both.err.includes('error: --file and --output-style cannot be used together'));
 });
+
+test('--agent and --scope validation', async () => {
+  const cases = [
+    [['list', '--agent', 'codex'], '--agent must be "claude", "copilot" or "all"'],
+    [['list', '--scope', 'team', '--agent', 'copilot'], '--scope must be "project" or "user"'],
+    [['list', '--scope', 'user'], '--scope needs --agent'],
+    [['list', '--agent', 'copilot', '--file', 'X.md'], '--agent cannot be used with --file or --output-style'],
+    [['list', '--agent', 'claude', '--output-style', 'project'], '--agent cannot be used with --file or --output-style'],
+  ];
+  for (const [argv, message] of cases) {
+    const r = await run(argv);
+    assert.equal(r.code, 1, argv.join(' '));
+    assert.ok(r.err.includes(`error: ${message}`), argv.join(' '));
+  }
+});
+
+test('--agent claude writes the project output style; --scope defaults to project', async () => {
+  const r = await run(['add', 'alpha/one', '--agent', 'claude', '--yes']);
+  assert.equal(r.code, 0);
+  assert.match(readFileSync(join(r.cwd, '.claude', 'output-styles', 'anti-slop.md'), 'utf8'), /<!-- rule: alpha\/one -->/);
+  const c = await run(['add', 'alpha/one', '--agent', 'copilot']);
+  assert.ok(existsSync(join(c.cwd, '.github', 'copilot-instructions.md')));
+});
