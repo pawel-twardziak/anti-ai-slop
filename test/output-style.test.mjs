@@ -75,7 +75,7 @@ test('settings.local.json override warns instead of asking', async () => {
   const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd });
   assert.equal(r.code, 0);
   assert.deepEqual(r.asked, []);
-  assert.ok(r.err.includes('warning: .claude/settings.local.json sets outputStyle to "Concise", which overrides .claude/settings.json'));
+  assert.ok(r.err.includes('warning: .claude/settings.local.json sets outputStyle to "Concise", which overrides .claude/settings.json. To use "Anti-slop" in this project, remove outputStyle from .claude/settings.local.json or set it to "Anti-slop".'));
   assert.ok(!existsSync(join(cwd, '.claude/settings.json')));
   assert.ok(existsSync(join(cwd, '.claude/output-styles/anti-slop.md')));
 });
@@ -488,4 +488,59 @@ test('settings that became invalid while the question was open are not written',
   assert.equal(read(cwd, '.claude/settings.json'), '{');
   assert.ok(existsSync(join(cwd, STYLE)));
   assert.ok(err.some((l) => l.startsWith('error: .claude/settings.json is not valid JSON: ') && l.endsWith('. The style is installed in .claude/output-styles/anti-slop.md but not enabled.')), err.join('\n'));
+});
+
+const LOCAL_WARNING_USER =
+  'warning: .claude/settings.local.json sets outputStyle to "Concise", which overrides ~/.claude/settings.json. To use "Anti-slop" in this project, remove outputStyle from .claude/settings.local.json or set it to "Anti-slop".';
+
+test("user scope still asks when this project overrides the user setting, and keeps this project's blocks", async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, '.claude/settings.local.json', '{"outputStyle":"Concise"}');
+  put(cwd, 'CLAUDE.md', renderBlock(['alpha/one'], catalog) + '\n');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user'], { cwd, homedir, answers: [true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, [
+    'Claude Code is not using the "Anti-slop" output style. Enable it in ~/.claude/settings.json? This project would still use "Concise" from .claude/settings.local.json. [y/N]',
+  ]);
+  assert.ok(r.err.includes(LOCAL_WARNING_USER));
+  assert.deepEqual(JSON.parse(read(homedir, '.claude/settings.json')), { outputStyle: 'Anti-slop' });
+  assert.equal(read(cwd, '.claude/settings.local.json'), '{"outputStyle":"Concise"}');
+  assert.ok(r.out.includes('Wrote ~/.claude/settings.json'));
+  assert.ok(r.out.includes('Kept anti-slop rules in CLAUDE.md: the "Anti-slop" output style is not active.'));
+  assert.match(read(cwd, 'CLAUDE.md'), /<!-- rule: alpha\/one -->/);
+});
+
+test('user scope names the user setting it would switch from when this project overrides it', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
+  put(homedir, '.claude/settings.json', '{"outputStyle":"Terse"}');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user'], { cwd, homedir, answers: [true] });
+  assert.deepEqual(r.asked, [
+    'outputStyle is "Terse" in ~/.claude/settings.json. Switch to "Anti-slop"? This project would still use "Concise" from .claude/settings.json. [y/N]',
+  ]);
+  assert.equal(JSON.parse(read(homedir, '.claude/settings.json')).outputStyle, 'Anti-slop');
+  assert.equal(previousOutputStyle(read(homedir, STYLE)), 'Terse');
+});
+
+test('user scope does not ask when the user setting already names the style but this project overrides it', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, '.claude/settings.local.json', '{"outputStyle":"Concise"}');
+  put(homedir, '.claude/settings.json', '{"outputStyle":"Anti-slop"}');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user'], { cwd, homedir });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.ok(r.err.includes(LOCAL_WARNING_USER));
+});
+
+test('user scope without a terminal prints the overridden question as a hint', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, '.claude/settings.local.json', '{"outputStyle":"Concise"}');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user'], { cwd, homedir, isTTY: false });
+  assert.deepEqual(r.asked, []);
+  assert.ok(!existsSync(join(homedir, '.claude/settings.json')));
+  assert.ok(r.out.some((l) => l.startsWith('Hint: Claude Code is not using the "Anti-slop" output style. Enable it in ~/.claude/settings.json? This project would still use "Concise"')));
 });
