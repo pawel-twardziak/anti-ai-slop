@@ -80,6 +80,29 @@ test('a failing Copilot step stops the run', async () => {
   assert.ok(!existsSync(join(cwd, STYLE)));
 });
 
+const KEPT = 'Kept anti-slop rules in CLAUDE.md, AGENTS.md: Copilot has no instructions file yet. Run "anti-slop add --agent copilot" to give Copilot its own.';
+const CLAUDE_NOTE = 'Note: CLAUDE.md also has anti-slop rules. Copilot CLI reads both files and will see them twice; installing for Claude Code (--agent claude) moves them out of CLAUDE.md.';
+const AGENTS_NOTE = 'Note: AGENTS.md also has anti-slop rules, so Copilot will see them twice.';
+
+test('update all keeps the blocks Copilot reads when Copilot has no file yet', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--agent', 'claude', '--yes'], { cwd });
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  put(cwd, 'CLAUDE.md', '@AGENTS.md\n' + block(['alpha/two']) + '\n');
+  put(cwd, '.claude/CLAUDE.md', block(['alpha/one']) + '\n');
+  const r = await run(['update', '--agent', 'all'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, 'AGENTS.md')), ['beta/three']);
+  assert.deepEqual(installedIds(read(cwd, 'CLAUDE.md')), ['alpha/two']);
+  assert.equal(read(cwd, '.claude/CLAUDE.md'), '');
+  assert.deepEqual(installedIds(read(cwd, STYLE)).sort(), ['alpha/one', 'alpha/two', 'beta/three']);
+  assert.ok(!existsSync(join(cwd, COPILOT)));
+  assert.ok(!r.asked.some((q) => q.startsWith('AGENTS.md')));
+  assert.ok(r.out.includes('Removed anti-slop block from .claude/CLAUDE.md'));
+  assert.ok(r.out.includes(KEPT));
+  assert.ok(!r.out.some((l) => l.startsWith('Note:')));
+});
+
 test('list all fails when the Copilot listing fails, after listing Claude Code too', async () => {
   const cwd = tmp();
   put(cwd, COPILOT, '<!-- anti-slop:end -->\n');
