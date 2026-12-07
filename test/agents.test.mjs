@@ -75,6 +75,16 @@ test('a failing Copilot step stops the run', async () => {
   put(cwd, COPILOT, '<!-- anti-slop:end -->\n');
   const r = await run(['add', 'alpha/one', '--agent', 'all', '--yes'], { cwd });
   assert.equal(r.code, 1);
+  assert.ok(r.err.length > 0);
   assert.ok(!r.out.includes('Claude Code:'));
   assert.ok(!existsSync(join(cwd, STYLE)));
+});
+
+test('list all fails when the Copilot listing fails, after listing Claude Code too', async () => {
+  const cwd = tmp();
+  put(cwd, COPILOT, '<!-- anti-slop:end -->\n');
+  const r = await run(['list', '--agent', 'all'], { cwd });
+  assert.equal(r.code, 1);
+  assert.ok(r.err.length > 0);
+  assert.ok(r.out.includes('Claude Code (.claude/output-styles/anti-slop.md):'));
 });
