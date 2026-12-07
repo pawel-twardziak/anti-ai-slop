@@ -103,6 +103,41 @@ test('update all keeps the blocks Copilot reads when Copilot has no file yet', a
   assert.ok(!r.out.some((l) => l.startsWith('Note:')));
 });
 
+test('add all prints no note about a block the Claude Code step removed', async () => {
+  const cwd = tmp();
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  put(cwd, 'CLAUDE.md', '@AGENTS.md\n' + block(['alpha/two']) + '\n');
+  const r = await run(['add', 'alpha/one', '--agent', 'all', '--yes'], { cwd });
+  assert.equal(r.code, 0);
+  assert.ok(r.out.includes('Removed anti-slop block from AGENTS.md'));
+  assert.ok(r.out.includes('Removed anti-slop block from CLAUDE.md'));
+  assert.ok(!r.out.some((l) => l.startsWith('Note:')));
+});
+
+test('add all notes a block that is still there after the Claude Code step', async () => {
+  const cwd = tmp();
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  put(cwd, 'CLAUDE.md', block(['alpha/two']) + '\n'); // no @AGENTS.md: Claude Code leaves AGENTS.md alone
+  const r = await run(['add', 'alpha/one', '--agent', 'all', '--yes'], { cwd });
+  assert.equal(r.code, 0);
+  assert.equal(read(cwd, 'CLAUDE.md'), '');
+  assert.deepEqual(installedIds(read(cwd, 'AGENTS.md')), ['beta/three']);
+  assert.ok(!r.out.includes(CLAUDE_NOTE));
+  assert.deepEqual(r.out.filter((l) => l === AGENTS_NOTE), [AGENTS_NOTE]);
+  assert.equal(r.out.at(-1), AGENTS_NOTE);
+});
+
+test('add all notes both blocks when the output style is not enabled', async () => {
+  const cwd = tmp();
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  put(cwd, 'CLAUDE.md', '@AGENTS.md\n' + block(['alpha/two']) + '\n');
+  const r = await run(['add', 'alpha/one', '--agent', 'all'], { cwd, isTTY: false });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.out.slice(-2), [CLAUDE_NOTE, AGENTS_NOTE]);
+  assert.equal(r.out.filter((l) => l.startsWith('Note:')).length, 2);
+  assert.ok(r.out.indexOf(CLAUDE_NOTE) > r.out.indexOf('Claude Code:'));
+});
+
 test('list all fails when the Copilot listing fails, after listing Claude Code too', async () => {
   const cwd = tmp();
   put(cwd, COPILOT, '<!-- anti-slop:end -->\n');
