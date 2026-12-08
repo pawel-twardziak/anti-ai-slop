@@ -255,3 +255,27 @@ test('remove does not touch AGENTS.md or CLAUDE.md', async () => {
   assert.deepEqual([read(cwd, 'AGENTS.md'), read(cwd, 'CLAUDE.md')], before);
   assert.ok(!r.out.includes(NOTE_AGENTS));
 });
+
+test('a leading ~ in PI_CODING_AGENT_DIR is expanded to the home directory', async () => {
+  const r = await run(['add', 'alpha/one', '--agent', 'pi', '--scope', 'user'], { env: { PI_CODING_AGENT_DIR: '~/pidir' } });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(r.homedir, 'pidir/APPEND_SYSTEM.md')), ['alpha/one']);
+  assert.equal(r.out.at(-1), `Wrote ${join(r.homedir, 'pidir', 'APPEND_SYSTEM.md')}`);
+  assert.ok(!existsSync(join(r.cwd, '~')));
+});
+
+test('user scope note uses the full path of PI_CODING_AGENT_DIR', async () => {
+  const cwd = tmp(), d = tmp();
+  put(cwd, PI, '# Team\n');
+  const r = await run(['add', 'alpha/one', '--agent', 'pi', '--scope', 'user'], { cwd, env: { PI_CODING_AGENT_DIR: d } });
+  assert.ok(r.out.includes(`Note: Pi reads .pi/APPEND_SYSTEM.md instead of ${join(d, 'APPEND_SYSTEM.md')} in this project once you trust it, and that file has no anti-slop rules. Run "anti-slop add <rules> --agent pi" here to add them.`));
+});
+
+test('update carries missing rules from AGENTS.md into a Pi file that has a block', async () => {
+  const cwd = tmp();
+  put(cwd, PI, block(['alpha/one']) + '\n');
+  seed(cwd, { claude: null });
+  const r = await run(['update', '--agent', 'pi'], { cwd, answers: [false] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, PI)), ['alpha/one', 'beta/three']);
+});

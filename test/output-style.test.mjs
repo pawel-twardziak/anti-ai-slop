@@ -841,3 +841,15 @@ test('a failed Pi write keeps the block', async () => {
   assert.equal(read(cwd, 'AGENTS.md'), agents);
   assert.ok(err.some((l) => l.startsWith('error: ') && l.endsWith('The anti-slop block in AGENTS.md was not removed.')), err.join('\n'));
 });
+
+test('AGENTS.override.md: the removed block is not carried into the Pi file', async () => {
+  const cwd = tmp();
+  put(cwd, 'AGENTS.override.md', '# Override\n');
+  put(cwd, PI, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--agent', 'claude'], { cwd, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.equal(read(cwd, 'AGENTS.md'), '');
+  assert.deepEqual(installedIds(read(cwd, PI)), ['alpha/one']);
+  assert.ok(!r.out.some((l) => l.includes('to .pi/APPEND_SYSTEM.md')));
+});

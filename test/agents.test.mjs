@@ -192,6 +192,7 @@ test('a failing Pi step stops the run', async () => {
   assert.ok(r.err.length > 0);
   assert.ok(r.out.includes('Pi:'));
   assert.ok(!r.out.includes('Claude Code:'));
+  assert.ok(!existsSync(join(cwd, STYLE)));
 });
 
 test('the AGENTS.md hint is skipped when only the Pi file has a block', async () => {
@@ -201,4 +202,16 @@ test('the AGENTS.md hint is skipped when only the Pi file has a block', async ()
   const r = await run(['list', '--agent', 'all'], { cwd });
   assert.equal(r.code, 0);
   assert.ok(!r.out.some((l) => l.startsWith('Hint: AGENTS.md has anti-slop rules')));
+});
+
+test('update all with AGENTS.override.md keeps nothing for Pi', async () => {
+  const cwd = tmp();
+  await run(['add', 'alpha/one', '--agent', 'claude', '--yes'], { cwd });
+  put(cwd, 'AGENTS.override.md', '# Override\n');
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  put(cwd, COPILOT, block(['alpha/one']) + '\n');
+  const r = await run(['update', '--agent', 'all', '--yes'], { cwd });
+  assert.equal(r.code, 0);
+  assert.ok(!r.out.some((l) => l.startsWith('Kept anti-slop rules') && l.includes('Pi has no')));
+  assert.equal(read(cwd, 'AGENTS.md'), '');
 });
