@@ -29,7 +29,7 @@ Ask me every question through your tool for asking the user questions: `AskUserQ
    g. Whether you run the command after I approve it, or give it to me to run in my terminal.
 
 3. Build the command or commands from my answers:
-   - Claude Code, Copilot and Pi: no `--agent` (the default covers all three). Only some of them: `--agent claude`, `--agent copilot` or `--agent pi`, one command each. Add `--scope user` when I chose it.
+   - Claude Code, Copilot and Pi: no `--agent` (the default covers all three). Only some of them: `--agent claude`, `--agent copilot` or `--agent pi`, one command each, Copilot and Pi before Claude Code, so that their files exist when the Claude Code command removes the `AGENTS.md` block. Add `--scope user` when I chose it.
    - Codex or Grok Build: a separate command with `--file AGENTS.md` and without `--scope`. If Copilot or Pi is also chosen, tell me that it then reads the rules twice, from its own file and from `AGENTS.md`.
    - Rules: `--all`, category names such as `code prose`, or rule ids such as `code/no-redundant-comments`.
    - The CLI asks the questions from 2e and 2f itself, but only in a terminal; when you run it, it has none. Add `--yes` if I answered yes to every one of them that applies. Leave `--yes` out if none applies or I answered no to all. If my answers are mixed, `--yes` would answer some of them wrong: give me the command to run in my terminal and tell me how to answer each CLI question.
