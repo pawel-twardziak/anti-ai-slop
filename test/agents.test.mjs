@@ -46,7 +46,7 @@ test('add all asks about AGENTS.md once, in the Claude Code variant', async () =
   const r = await run(['add', 'alpha/one', '--agent', 'all'], { cwd, answers: [true, true] });
   assert.equal(r.code, 0);
   const agentsQs = r.asked.filter((q) => q.startsWith('AGENTS.md'));
-  assert.deepEqual(agentsQs, ['AGENTS.md also has anti-slop rules. Codex and Grok read them from there; Copilot has its own in .github/copilot-instructions.md. Remove them so Claude Code does not see them twice? [Y/n]']);
+  assert.deepEqual(agentsQs, ['AGENTS.md also has anti-slop rules. Codex and Grok read them from there; Copilot has its own in .github/copilot-instructions.md; Pi has its own in .pi/APPEND_SYSTEM.md. Remove them so Claude Code does not see them twice? [Y/n]']);
 });
 
 test('update all with only a Claude block', async () => {
@@ -61,12 +61,14 @@ test('update all with only a Claude block', async () => {
   assert.ok(r.out.some((l, n) => n > cc && l.includes('Updated 1 rule(s)')));
 });
 
-test('list all shows both files', async () => {
+test('list all shows three files', async () => {
   const r = await run(['list', '--agent', 'all']);
   assert.equal(r.code, 0);
   const a = r.out.indexOf('Copilot (.github/copilot-instructions.md):');
+  const p = r.out.indexOf('Pi (.pi/APPEND_SYSTEM.md):');
   const b = r.out.indexOf('Claude Code (.claude/output-styles/anti-slop.md):');
-  assert.ok(a === 0 && b > a);
+  assert.ok(a === 0 && p > a && b > p);
+  assert.equal(r.out[p - 1], '');
   assert.equal(r.out[b - 1], '');
 });
 
@@ -80,9 +82,13 @@ test('a failing Copilot step stops the run', async () => {
   assert.ok(!existsSync(join(cwd, STYLE)));
 });
 
-const KEPT = 'Kept anti-slop rules in CLAUDE.md, AGENTS.md: Copilot has no instructions file yet. Run "anti-slop add --agent copilot" to give Copilot its own.';
+const KEPT = [
+  'Kept anti-slop rules in CLAUDE.md, AGENTS.md: Copilot has no instructions file yet. Run "anti-slop add <rules> --agent copilot" to give Copilot its own.',
+  'Kept anti-slop rules in AGENTS.md: Pi has no instructions file yet. Run "anti-slop add <rules> --agent pi" to give Pi its own.',
+];
 const CLAUDE_NOTE = 'Note: CLAUDE.md also has anti-slop rules. Copilot CLI reads both files and will see them twice; installing for Claude Code (--agent claude) moves them out of CLAUDE.md.';
 const AGENTS_NOTE = 'Note: AGENTS.md also has anti-slop rules, so Copilot will see them twice.';
+const PI_AGENTS_NOTE = 'Note: AGENTS.md also has anti-slop rules, so Pi will see them twice.';
 
 test('update all keeps the blocks Copilot reads when Copilot has no file yet', async () => {
   const cwd = tmp();
@@ -99,7 +105,8 @@ test('update all keeps the blocks Copilot reads when Copilot has no file yet', a
   assert.ok(!existsSync(join(cwd, COPILOT)));
   assert.ok(!r.asked.some((q) => q.startsWith('AGENTS.md')));
   assert.ok(r.out.includes('Removed anti-slop block from .claude/CLAUDE.md'));
-  assert.ok(r.out.includes(KEPT));
+  for (const line of KEPT) assert.ok(r.out.includes(line));
+  assert.ok(r.out.indexOf(KEPT[0]) < r.out.indexOf(KEPT[1]));
   assert.ok(!r.out.some((l) => l.startsWith('Note:')));
 });
 
@@ -124,7 +131,8 @@ test('add all notes a block that is still there after the Claude Code step', asy
   assert.deepEqual(installedIds(read(cwd, 'AGENTS.md')), ['beta/three']);
   assert.ok(!r.out.includes(CLAUDE_NOTE));
   assert.deepEqual(r.out.filter((l) => l === AGENTS_NOTE), [AGENTS_NOTE]);
-  assert.equal(r.out.at(-1), AGENTS_NOTE);
+  assert.deepEqual(r.out.filter((l) => l === PI_AGENTS_NOTE), [PI_AGENTS_NOTE]);
+  assert.deepEqual(r.out.slice(-2), [AGENTS_NOTE, PI_AGENTS_NOTE]);
 });
 
 test('add all notes both blocks when the output style is not enabled', async () => {
@@ -133,8 +141,8 @@ test('add all notes both blocks when the output style is not enabled', async () 
   put(cwd, 'CLAUDE.md', '@AGENTS.md\n' + block(['alpha/two']) + '\n');
   const r = await run(['add', 'alpha/one', '--agent', 'all'], { cwd, isTTY: false });
   assert.equal(r.code, 0);
-  assert.deepEqual(r.out.slice(-2), [CLAUDE_NOTE, AGENTS_NOTE]);
-  assert.equal(r.out.filter((l) => l.startsWith('Note:')).length, 2);
+  assert.deepEqual(r.out.slice(-3), [CLAUDE_NOTE, AGENTS_NOTE, PI_AGENTS_NOTE]);
+  assert.equal(r.out.filter((l) => l.startsWith('Note:')).length, 3);
   assert.ok(r.out.indexOf(CLAUDE_NOTE) > r.out.indexOf('Claude Code:'));
 });
 
@@ -157,4 +165,40 @@ test('--agent claude --scope user matches --output-style user', async () => {
   for (const rel of ['.claude/output-styles/anti-slop.md', '.claude/settings.json']) {
     assert.equal(read(a.homedir, rel), read(b.homedir, rel), rel);
   }
+});
+
+const PI = '.pi/APPEND_SYSTEM.md';
+
+test('add all runs Copilot, Pi, Claude Code in order', async () => {
+  const cwd = tmp();
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  const r = await run(['add', 'alpha/one', '--agent', 'all'], { cwd, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.equal(r.asked.filter((q) => q.startsWith('AGENTS.md')).length, 1);
+  const c = r.out.indexOf('Copilot:');
+  const p = r.out.indexOf('Pi:');
+  const cc = r.out.indexOf('Claude Code:');
+  assert.ok(c === 0 && p > c && cc > p);
+  assert.deepEqual(installedIds(read(cwd, COPILOT)), ['alpha/one', 'beta/three']);
+  assert.deepEqual(installedIds(read(cwd, PI)), ['alpha/one', 'beta/three']);
+  assert.equal(read(cwd, 'AGENTS.md'), '');
+});
+
+test('a failing Pi step stops the run', async () => {
+  const cwd = tmp();
+  put(cwd, PI, '<!-- anti-slop:end -->\n');
+  const r = await run(['add', 'alpha/one', '--agent', 'all', '--yes'], { cwd });
+  assert.equal(r.code, 1);
+  assert.ok(r.err.length > 0);
+  assert.ok(r.out.includes('Pi:'));
+  assert.ok(!r.out.includes('Claude Code:'));
+});
+
+test('the AGENTS.md hint is skipped when only the Pi file has a block', async () => {
+  const cwd = tmp();
+  put(cwd, 'AGENTS.md', block(['beta/three']) + '\n');
+  put(cwd, PI, block(['alpha/one']) + '\n');
+  const r = await run(['list', '--agent', 'all'], { cwd });
+  assert.equal(r.code, 0);
+  assert.ok(!r.out.some((l) => l.startsWith('Hint: AGENTS.md has anti-slop rules')));
 });

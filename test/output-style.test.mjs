@@ -293,7 +293,7 @@ test('list and update without a block ignore invalid settings files', async () =
   assert.deepEqual(u.out, ['No anti-slop block found']);
 });
 
-const Q_AGENTS = 'AGENTS.md also has anti-slop rules. Codex, Copilot and Grok read them from there. Remove them so Claude Code does not see them twice? [Y/n]';
+const Q_AGENTS = 'AGENTS.md also has anti-slop rules. Codex, Copilot, Grok and Pi read them from there. Remove them so Claude Code does not see them twice? [Y/n]';
 const STYLE = '.claude/output-styles/anti-slop.md';
 
 function seed(cwd, { claude = '# Notes\n@AGENTS.md\n\n' + renderBlock(['alpha/two'], catalog) + '\n', agents = renderBlock(['beta/three'], catalog) + '\n' } = {}) {
@@ -656,7 +656,7 @@ test('user scope without a terminal prints the overridden question as a hint', a
 const COPILOT = '.github/copilot-instructions.md';
 const USER_COPILOT = '.copilot/copilot-instructions.md';
 const qAgentsCopilot = (label) =>
-  `AGENTS.md also has anti-slop rules. Codex and Grok read them from there; Copilot has its own in ${label}. Remove them so Claude Code does not see them twice? [Y/n]`;
+  `AGENTS.md also has anti-slop rules. Codex, Grok and Pi read them from there; Copilot has its own in ${label}. Remove them so Claude Code does not see them twice? [Y/n]`;
 
 test('rules from removed blocks go to the set-up Copilot file', async () => {
   const cwd = tmp();
@@ -775,4 +775,69 @@ test('a failed Copilot write keeps the block', async () => {
   assert.equal(code, 1);
   assert.equal(read(cwd, 'CLAUDE.md'), claude);
   assert.ok(err.some((l) => l.startsWith('error: ') && l.endsWith('The anti-slop block in CLAUDE.md was not removed.')), err.join('\n'));
+});
+
+const PI = '.pi/APPEND_SYSTEM.md';
+const USER_PI = '.pi/agent/APPEND_SYSTEM.md';
+
+test('rules from removed blocks go to the set-up Pi file', async () => {
+  const cwd = tmp();
+  put(cwd, PI, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(cwd, PI)), ['alpha/one', 'beta/three']);
+  assert.ok(r.out.includes('Added beta/three to .pi/APPEND_SYSTEM.md'));
+  assert.ok(!r.out.some((l) => l.startsWith('Added alpha/two to .pi/')));
+  assert.equal(r.asked[1], 'AGENTS.md also has anti-slop rules. Codex, Copilot and Grok read them from there; Pi has its own in .pi/APPEND_SYSTEM.md. Remove them so Claude Code does not see them twice? [Y/n]');
+  assert.equal(read(cwd, 'AGENTS.md'), '');
+});
+
+test('a project Pi file without a block hides the user file', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, PI, '# Team\n');
+  put(homedir, USER_PI, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(homedir, USER_PI)), ['alpha/one']);
+  assert.equal(read(cwd, PI), '# Team\n');
+  assert.ok(!r.out.some((l) => l.startsWith('Added ') && l.includes(' to ') && l.includes('APPEND_SYSTEM.md')));
+  assert.equal(r.asked[1], Q_AGENTS);
+});
+
+test('a .pi directory without APPEND_SYSTEM.md uses the user file', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  put(cwd, '.pi/settings.json', '{}');
+  put(homedir, USER_PI, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd);
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [true, true] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(installedIds(read(homedir, USER_PI)), ['alpha/one', 'beta/three']);
+  assert.ok(!existsSync(join(cwd, PI)));
+  assert.ok(r.asked[1].includes('Pi has its own in ~/.pi/agent/APPEND_SYSTEM.md'));
+});
+
+test('a failed Pi write keeps the block', async () => {
+  const cwd = tmp();
+  put(cwd, PI, renderBlock(['alpha/one'], catalog) + '\n');
+  seed(cwd, { claude: null });
+  const agents = read(cwd, 'AGENTS.md');
+  const err = [];
+  let first = true;
+  // On the first question the Pi file is replaced by a directory, so writing it later fails.
+  const confirm = async () => {
+    if (first) {
+      first = false;
+      rmSync(join(cwd, PI));
+      mkdirSync(join(cwd, PI));
+    }
+    return true;
+  };
+  const code = await main(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir: tmp(), isTTY: true, confirm, env: { ANTI_SLOP_RULES_DIR: RULES }, stdout: () => {}, stderr: (s) => err.push(s) });
+  assert.equal(code, 1);
+  assert.equal(read(cwd, 'AGENTS.md'), agents);
+  assert.ok(err.some((l) => l.startsWith('error: ') && l.endsWith('The anti-slop block in AGENTS.md was not removed.')), err.join('\n'));
 });

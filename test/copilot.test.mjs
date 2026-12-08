@@ -109,8 +109,8 @@ test('no @AGENTS.md hint with --agent', async () => {
   assert.ok(!r.out.some((line) => line.startsWith('Hint: CLAUDE.md exists here')));
 });
 
-const Q_SHORT = 'AGENTS.md also has anti-slop rules. Codex and Grok read them from there. Remove them so Copilot does not see them twice? [y/N]';
-const Q_CLAUSE = 'AGENTS.md also has anti-slop rules. Codex and Grok read them from there, and so does Claude Code in this project. Remove them so Copilot does not see them twice? [y/N]';
+const Q_SHORT = 'AGENTS.md also has anti-slop rules. Codex, Grok and Pi read them from there. Remove them so Copilot does not see them twice? [y/N]';
+const Q_CLAUSE = 'AGENTS.md also has anti-slop rules. Codex, Grok and Pi read them from there, and so does Claude Code in this project. Remove them so Copilot does not see them twice? [y/N]';
 const NOTE_CLAUDE = 'Note: CLAUDE.md also has anti-slop rules. Copilot CLI reads both files and will see them twice; installing for Claude Code (--agent claude) moves them out of CLAUDE.md.';
 const NOTE_AGENTS = 'Note: AGENTS.md also has anti-slop rules, so Copilot will see them twice.';
 const COPILOT = '.github/copilot-instructions.md';
@@ -251,4 +251,15 @@ test('remove does not touch AGENTS.md or CLAUDE.md', async () => {
   assert.deepEqual(r.asked, []);
   assert.deepEqual([read(cwd, 'AGENTS.md'), read(cwd, 'CLAUDE.md')], before);
   assert.ok(!r.out.includes(NOTE_AGENTS));
+});
+
+test('yes carries AGENTS.md rules into a set-up Pi file first', async () => {
+  const cwd = tmp();
+  put(cwd, '.pi/APPEND_SYSTEM.md', block(['alpha/one']) + '\n');
+  seed(cwd, { claude: null });
+  const r = await run(['add', 'alpha/one', '--agent', 'copilot'], { cwd, answers: [true] });
+  assert.deepEqual(r.asked, ['AGENTS.md also has anti-slop rules. Codex and Grok read them from there, and so does Claude Code in this project; Pi has its own in .pi/APPEND_SYSTEM.md. Remove them so Copilot does not see them twice? [y/N]']);
+  assert.deepEqual(installedIds(read(cwd, '.pi/APPEND_SYSTEM.md')), ['alpha/one', 'beta/three']);
+  const added = r.out.indexOf('Added beta/three to .pi/APPEND_SYSTEM.md');
+  assert.ok(added >= 0 && added < r.out.indexOf('Removed anti-slop block from AGENTS.md'));
 });

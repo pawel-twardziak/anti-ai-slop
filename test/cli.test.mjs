@@ -47,7 +47,7 @@ test('without --agent or --file, update leaves an AGENTS.md block in place and p
   const before = readFileSync(join(cwd, 'AGENTS.md'), 'utf8');
   const r = await run(['update'], cwd);
   assert.equal(r.code, 0);
-  assert.deepEqual(r.out, ['Copilot:', 'No anti-slop block found', 'Claude Code:', 'No anti-slop block found', AGENTS_HINT]);
+  assert.deepEqual(r.out, ['Copilot:', 'No anti-slop block found', 'Pi:', 'No anti-slop block found', 'Claude Code:', 'No anti-slop block found', AGENTS_HINT]);
   assert.equal(readFileSync(join(cwd, 'AGENTS.md'), 'utf8'), before);
   assert.ok(!existsSync(join(cwd, '.claude')));
   const set = await run(['add', 'alpha/two', '--agent', 'copilot'], cwd);
@@ -62,7 +62,7 @@ test('without --agent or --file, list and remove point to --file when only AGENT
   assert.equal(list.out.at(-1), AGENTS_LIST_HINT);
   const removed = await run(['remove', 'alpha/one'], cwd);
   assert.equal(removed.code, 0);
-  assert.deepEqual(removed.out, ['Copilot:', 'No anti-slop block found', 'Claude Code:', 'No anti-slop block found', AGENTS_REMOVE_HINT]);
+  assert.deepEqual(removed.out, ['Copilot:', 'No anti-slop block found', 'Pi:', 'No anti-slop block found', 'Claude Code:', 'No anti-slop block found', AGENTS_REMOVE_HINT]);
   assert.equal(readFileSync(join(cwd, 'AGENTS.md'), 'utf8'), before);
   await run(['add', 'alpha/two', '--agent', 'copilot'], cwd);
   assert.ok(!(await run(['list'], cwd)).out.includes(AGENTS_LIST_HINT));
