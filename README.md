@@ -4,6 +4,40 @@ Atomic instructions that keep AI coding agents from producing slop: comments tha
 
 Works with Claude Code, Codex, GitHub Copilot and Grok Build.
 
+## Install with an agent
+
+Paste this prompt into Claude Code or GitHub Copilot CLI in the root of your project. The agent checks what is already installed, asks you its questions in its question form (`AskUserQuestion` in Claude Code, `ask_user` in Copilot CLI), builds the `anti-slop` command, and either runs it after you approve it or gives it to you to run yourself. To run the commands by hand, see [Quick start](#quick-start).
+
+```text
+Help me install the anti-slop rules (https://github.com/pawel-twardziak/anti-ai-slop). Run the CLI as `npx github:pawel-twardziak/anti-ai-slop <command>` from the root of this project; it needs Node.js 22 or newer.
+
+Ask me every question through your tool for asking the user questions: `AskUserQuestion` in Claude Code, `ask_user` in GitHub Copilot CLI. Ask in plain text only if you have no such tool. Do not answer any question below on my behalf; skip a question only when the checks in step 1 make it pointless. Do not edit any file yourself: only the anti-slop CLI changes files, and only after I approve the command.
+
+1. Check, without changing anything:
+   - `node --version`; stop and tell me if it is older than 22.
+   - `npx github:pawel-twardziak/anti-ai-slop --help` for the current options, and `npx github:pawel-twardziak/anti-ai-slop list` for the rule catalog and what is installed (`[x]`).
+   - Whether `CLAUDE.md`, `AGENTS.md` and `.github/copilot-instructions.md` exist and contain an `anti-slop:start` block, and which `outputStyle` `.claude/settings.json` and `.claude/settings.local.json` set.
+   Tell me in two or three sentences what you found.
+
+2. Ask me:
+   a. What to do: install rules (`add`), remove rules (`remove`), or refresh the installed rules to the latest version (`update`). When nothing is installed, do not ask; it is `add`.
+   b. Which agents I use; several answers allowed: Claude Code, GitHub Copilot, Codex, Grok Build.
+   c. For Claude Code and Copilot: this project only (`--scope project`) or all my projects (`--scope user`). Codex and Grok Build read `AGENTS.md` in this project only.
+   d. For `add` and `remove`: all rules (`--all`), whole categories, or single rules. Then let me pick the categories or rules from the `list` output, with each one's title. If your tool limits the number of options, split the choice across several questions instead of leaving options out.
+   e. If Claude Code is chosen with `add` or `update`: may the CLI select the "Anti-slop" output style in Claude Code's settings? Tell me which style is selected now; Claude Code uses one style at a time, so Anti-slop replaces it. Rules in a `CLAUDE.md` anti-slop block move into the style without a question.
+   f. If `AGENTS.md` has an anti-slop block and Claude Code or Copilot is chosen: may the CLI remove that block so Claude Code and Copilot do not see the rules twice? If I also use Codex or Grok Build, tell me they read the rules only from `AGENTS.md` and recommend no.
+   g. Whether you run the command after I approve it, or give it to me to run in my terminal.
+
+3. Build the command or commands from my answers:
+   - Claude Code and Copilot: no `--agent` (the default covers both). Only one of them: `--agent claude` or `--agent copilot`. Add `--scope user` when I chose it.
+   - Codex or Grok Build: a separate command with `--file AGENTS.md` and without `--scope`. If Copilot is also chosen, tell me that Copilot then reads the rules twice, from its own file and from `AGENTS.md`.
+   - Rules: `--all`, category names such as `code prose`, or rule ids such as `code/no-redundant-comments`.
+   - The CLI asks the questions from 2e and 2f itself, but only in a terminal; when you run it, it has none. Add `--yes` if I answered yes to every one of them that applies. Leave `--yes` out if none applies or I answered no to all. If my answers are mixed, `--yes` would answer some of them wrong: give me the command to run in my terminal and tell me how to answer each CLI question.
+   Show me each command with one line on which files it changes, then ask me to approve: you run it, I run it myself, or I change my answers.
+
+4. After the commands have run (by you, or by me when I tell you so), run `list` with the same `--agent`, `--scope` or `--file` options to check the result, and show me every `Hint:` line and note the CLI printed. If the Claude Code output style was enabled, tell me to start a new Claude Code session and check the output style in `/config`.
+```
+
 ## Quick start
 
 Run these in the root of your project. Node.js 22 or newer is required.
