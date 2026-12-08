@@ -30,12 +30,12 @@ Ask me every question through your tool for asking the user questions: `AskUserQ
 
 3. Build the command or commands from my answers:
    - Claude Code, Copilot and Pi: no `--agent` (the default covers all three). Only some of them: `--agent claude`, `--agent copilot` or `--agent pi`, one command each, Copilot and Pi before Claude Code, so that their files exist when the Claude Code command removes the `AGENTS.md` block. Add `--scope user` when I chose it.
-   - Codex or Grok Build: a separate command with `--file AGENTS.md` and without `--scope`. If Copilot or Pi is also chosen, tell me that it then reads the rules twice, from its own file and from `AGENTS.md`.
+   - Codex or Grok Build: a separate command with `--file AGENTS.md` and without `--scope`. If Copilot or Pi is also chosen, tell me that each of them then reads the rules twice, from its own file and from `AGENTS.md`.
    - Rules: `--all`, category names such as `code prose`, or rule ids such as `code/no-redundant-comments`.
-   - The CLI asks the questions from 2e and 2f itself, but only in a terminal; when you run it, it has none. Add `--yes` if I answered yes to every one of them that applies. Leave `--yes` out if none applies or I answered no to all. If my answers are mixed, `--yes` would answer some of them wrong: give me the command to run in my terminal and tell me how to answer each CLI question.
+   - The CLI asks the questions from 2e and 2f itself, but only in a terminal; when you run it, it has none. Add `--yes` if I answered yes to every one of them that applies. Leave `--yes` out if none applies or I answered no to all. If my answers are mixed, `--yes` would answer some of them wrong: give me the command to run in my terminal and tell me how to answer each CLI question. When the commands are split, only the last one gets `--yes` (the Claude Code one when Claude Code is chosen). The Copilot and Pi commands run without `--yes`, so without a terminal they keep the `AGENTS.md` block and print a hint, and the last command carries the rules into every set-up file before it removes the block. If I run the commands in my terminal myself, tell me to answer no to the `AGENTS.md` question in the earlier commands.
    Show me each command with one line on which files it changes, then ask me to approve: you run it, I run it myself, or I change my answers.
 
-4. After the commands have run (by you, or by me when I tell you so), run `list` with the same `--agent`, `--scope` or `--file` options to check the result, and show me every `Hint:` line and note the CLI printed. If the Claude Code output style was enabled, tell me to start a new Claude Code session and check the output style in `/config`.
+4. After the commands have run (by you, or by me when I tell you so), run `list` with the same `--agent`, `--scope` or `--file` options to check the result, and show me every `Hint:` line and note the CLI printed. If the Claude Code output style was enabled, tell me to start a new Claude Code session and check the output style in `/config`. If a new `.pi/APPEND_SYSTEM.md` was created, tell me that Pi asks whether to trust the project on its next start, and that without trust Pi uses the user file instead.
 ```
 
 ## Quick start
@@ -192,6 +192,8 @@ Pi loads one context file per directory, the first that exists of `AGENTS.overri
 - User scope: no question and nothing removed, only the note.
 
 To check by hand which file Pi uses, put a unique line in `.pi/APPEND_SYSTEM.md` and another in the user file, start Pi in the project and look for them in the system prompt, for example with an extension that prints `systemPrompt` on `before_agent_start`. Do it once with the project trusted and once without.
+
+After upgrading, `anti-slop update` keeps an `AGENTS.md` or `CLAUDE.md` block that Pi reads in projects where Pi was never set up, also if you do not use Pi (see [Choosing the agent](#choosing-the-agent)). To avoid that, run `update` with `--agent claude` and `--agent copilot` instead of the default `all`.
 
 ## What gets installed
 
