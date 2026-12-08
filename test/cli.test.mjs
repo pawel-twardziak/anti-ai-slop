@@ -96,6 +96,11 @@ test('help and no command print usage and exit 0', async () => {
   }
 });
 
+test('usage lists the pi agent', async () => {
+  const r = await run(['--help']);
+  assert.ok(r.out.join('\n').includes('--agent <claude|copilot|pi|all>'));
+});
+
 test('usage says --yes answers yes', async () => {
   const r = await run(['--help']);
   assert.match(r.out.join('\n'), /^  --yes +answer yes to every question$/m);
@@ -176,7 +181,7 @@ test('--output-style validation', async () => {
 
 test('--agent and --scope validation', async () => {
   const cases = [
-    [['list', '--agent', 'codex'], '--agent must be "claude", "copilot" or "all"'],
+    [['list', '--agent', 'codex'], '--agent must be "claude", "copilot", "pi" or "all"'],
     [['list', '--scope', 'team', '--agent', 'copilot'], '--scope must be "project" or "user"'],
     [['list', '--scope', 'user', '--file', 'X.md'], '--scope cannot be used with --file or --output-style'],
     [['list', '--scope', 'user', '--output-style', 'user'], '--scope cannot be used with --file or --output-style'],
