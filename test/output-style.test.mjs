@@ -58,7 +58,11 @@ test('--yes skips the question; no TTY prints a hint and changes nothing', async
   assert.deepEqual(n.asked, []);
   assert.ok(!existsSync(join(n.cwd, '.claude/settings.json')));
   assert.ok(existsSync(join(n.cwd, '.claude/output-styles/anti-slop.md')));
-  assert.ok(n.out.some((l) => l.startsWith('Hint: Claude Code is not using the "Anti-slop" output style.') && l.includes('/config')));
+  assert.ok(
+    n.out.includes(
+      'Hint: Claude Code is not using the "Anti-slop" output style. Enable it in .claude/settings.json? To enable it by hand, set "outputStyle": "Anti-slop" in .claude/settings.json.',
+    ),
+  );
 });
 
 test('second add asks nothing', async () => {
@@ -342,20 +346,40 @@ test('nothing is cleaned when the style is not active', async () => {
   assert.ok(installedIds(read(cwd, STYLE)).includes('alpha/two'));
 });
 
+const PERSONAL_ONLY =
+  'Only your own settings select the "Anti-slop" output style, not .claude/settings.json, which others using this project share. Enable it in .claude/settings.json? [y/N]';
+
 test('project add asks to enable a style that only the user settings select, and cleans nothing after no', async () => {
+  const cwd = tmp();
+  const homedir = tmp();
+  seed(cwd);
+  put(homedir, '.claude/settings.json', '{"outputStyle":"Anti-slop"}');
+  const claude = read(cwd, 'CLAUDE.md');
+  const agents = read(cwd, 'AGENTS.md');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [false] });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, [PERSONAL_ONLY]);
+  assert.ok(!existsSync(join(cwd, '.claude/settings.json')));
+  assert.equal(read(cwd, 'CLAUDE.md'), claude);
+  assert.equal(read(cwd, 'AGENTS.md'), agents);
+  assert.ok(r.out.includes('Kept anti-slop rules in CLAUDE.md, AGENTS.md: the "Anti-slop" output style is not enabled in .claude/settings.json.'));
+});
+
+test('no TTY: a style that only the user settings select gets a hint and cleans nothing', async () => {
   const cwd = tmp();
   const homedir = tmp();
   seed(cwd, { agents: null });
   put(homedir, '.claude/settings.json', '{"outputStyle":"Anti-slop"}');
   const claude = read(cwd, 'CLAUDE.md');
-  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, answers: [false] });
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, homedir, isTTY: false });
   assert.equal(r.code, 0);
-  assert.deepEqual(r.asked, [
-    'outputStyle is "Anti-slop" only in ~/.claude/settings.json, which other users of this project do not have. Enable it in .claude/settings.json? [y/N]',
-  ]);
+  assert.ok(
+    r.out.includes(
+      `Hint: ${PERSONAL_ONLY.replace(' [y/N]', '')} To enable it by hand, set "outputStyle": "Anti-slop" in .claude/settings.json.`,
+    ),
+  );
   assert.ok(!existsSync(join(cwd, '.claude/settings.json')));
   assert.equal(read(cwd, 'CLAUDE.md'), claude);
-  assert.ok(r.out.includes('Kept anti-slop rules in CLAUDE.md: the "Anti-slop" output style is not enabled in .claude/settings.json.'));
 });
 
 test('project add enables a style that only the user settings select after yes, then cleans', async () => {
@@ -376,11 +400,10 @@ test('project add treats a style selected only in settings.local.json like a use
   put(cwd, '.claude/settings.local.json', '{"outputStyle":"Anti-slop"}');
   const claude = read(cwd, 'CLAUDE.md');
   const no = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [false] });
-  assert.deepEqual(no.asked, [
-    'outputStyle is "Anti-slop" only in .claude/settings.local.json, which other users of this project do not have. Enable it in .claude/settings.json? [y/N]',
-  ]);
+  assert.deepEqual(no.asked, [PERSONAL_ONLY]);
   assert.ok(!existsSync(join(cwd, '.claude/settings.json')));
   assert.equal(read(cwd, 'CLAUDE.md'), claude);
+  assert.ok(no.out.includes('Kept anti-slop rules in CLAUDE.md: the "Anti-slop" output style is not enabled in .claude/settings.json.'));
 
   const yes = await run(['add', 'alpha/two', '--output-style', 'project'], { cwd, answers: [true] });
   assert.equal(yes.code, 0);
@@ -390,12 +413,41 @@ test('project add treats a style selected only in settings.local.json like a use
 
 test('project add offers a switch when settings.local.json selects the style and settings.json another', async () => {
   const cwd = tmp();
+  seed(cwd, { agents: null });
   put(cwd, '.claude/settings.local.json', '{"outputStyle":"Anti-slop"}');
   put(cwd, '.claude/settings.json', '{"outputStyle":"Concise"}');
-  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [true] });
-  assert.deepEqual(r.asked, ['outputStyle is "Concise" in .claude/settings.json. Switch to "Anti-slop"? [y/N]']);
+  const claude = read(cwd, 'CLAUDE.md');
+  const no = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd, answers: [false] });
+  assert.deepEqual(no.asked, ['outputStyle is "Concise" in .claude/settings.json. Switch to "Anti-slop"? [y/N]']);
+  assert.equal(read(cwd, 'CLAUDE.md'), claude);
+  assert.ok(no.out.includes('Kept anti-slop rules in CLAUDE.md: the "Anti-slop" output style is not enabled in .claude/settings.json.'));
+
+  await run(['add', 'alpha/two', '--output-style', 'project'], { cwd, answers: [true] });
   assert.equal(JSON.parse(read(cwd, '.claude/settings.json')).outputStyle, 'Anti-slop');
   assert.equal(previousOutputStyle(read(cwd, STYLE)), 'Concise');
+});
+
+test('project add cleans nothing when settings.local.json overrides the style in settings.json', async () => {
+  const cwd = tmp();
+  seed(cwd, { agents: null });
+  put(cwd, '.claude/settings.local.json', '{"outputStyle":"Concise"}');
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Anti-slop"}');
+  const claude = read(cwd, 'CLAUDE.md');
+  const r = await run(['add', 'alpha/one', '--output-style', 'project'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.equal(read(cwd, 'CLAUDE.md'), claude);
+  assert.ok(r.out.includes('Kept anti-slop rules in CLAUDE.md: the "Anti-slop" output style is not active.'));
+});
+
+test('user add counts a style that the project settings select as active', async () => {
+  const cwd = tmp();
+  seed(cwd, { agents: null });
+  put(cwd, '.claude/settings.json', '{"outputStyle":"Anti-slop"}');
+  const r = await run(['add', 'alpha/one', '--output-style', 'user'], { cwd });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.asked, []);
+  assert.equal(read(cwd, 'CLAUDE.md'), '# Notes\n@AGENTS.md\n');
 });
 
 test('no TTY: --yes cleans everything; without --yes nothing is enabled or cleaned', async () => {
