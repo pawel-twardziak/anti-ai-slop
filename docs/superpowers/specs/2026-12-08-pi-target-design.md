@@ -106,7 +106,7 @@ This replaces `carryToCopilot` and the `copilotReads` flag in `lib/output-style.
 
 ### The `AGENTS.md` questions
 
-Both questions name who reads the rules from `AGENTS.md` and who has its own file. Readers, in this order: Codex, Grok (always), then each described agent that `reads` `AGENTS.md` and is not set up, then Claude Code when it reads `AGENTS.md` here (only in the Copilot and Pi questions). Agents that read `AGENTS.md` and are set up are named with their carry target. The running agent is named in neither list.
+Both questions name who reads the rules from `AGENTS.md` and who has its own file. Readers, in alphabetical order: Codex and Grok (always) and each described agent that `reads` `AGENTS.md` and is not set up. In the Copilot and Pi questions, Claude Code follows as today's clause `, and so does Claude Code in this project` when it reads `AGENTS.md` here. Agents that read `AGENTS.md` and are set up are named with their carry target. The running agent is named in neither list.
 
 Claude Code question, default yes:
 `AGENTS.md also has anti-slop rules. <readers> read them from there[; <Agent> has its own in <label>]... Remove them so Claude Code does not see them twice? [Y/n]`
@@ -116,7 +116,7 @@ Copilot and Pi question, project scope, default no:
 
 Removals with `--file` stay outside the carry rule and the questions, as today.
 
-Examples: with no Copilot or Pi file set up, the Claude Code question reads `Codex, Grok, Copilot and Pi read them from there`. With both set up: `Codex and Grok read them from there; Copilot has its own in .github/copilot-instructions.md; Pi has its own in .pi/APPEND_SYSTEM.md`. My call on the order: Codex and Grok first because they are always there, then the described agents in table order (Copilot, Pi), then Claude Code. Exact punctuation of the joined lists is left to the builder; the existing test strings for the Copilot-only cases change only by Pi appearing in them.
+Examples: with no Copilot or Pi file set up, the Claude Code question reads `Codex, Copilot, Grok and Pi read them from there`. With both set up: `Codex and Grok read them from there; Copilot has its own in .github/copilot-instructions.md; Pi has its own in .pi/APPEND_SYSTEM.md` (set-up agents in table order). My call on the order: alphabetical, because today's strings already are (`Codex, Copilot and Grok`), so with Copilot as the only described agent every existing question stays byte for byte.
 
 `--yes`, the hint without a terminal, and the user-scope rule (no question, only a note) stay as they are for Copilot and apply to Pi.
 
